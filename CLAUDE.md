@@ -15,7 +15,8 @@ Single user, one bank. No web app, no server, no add-on.
 
 ## Layout
 
-- `src/Code.js` - Gmail + Sheet plumbing: `sync`, `setup`, `reset`, `audit`, `test`. Bank-agnostic.
+- `src/Code.js` - Gmail + Sheet plumbing: `sync`, `backfill`, `setup`, `reset`, `audit`, `test`. Bank-agnostic.
+  `backfill()` uses the oldest row in the sheet as its cursor - do not give it separate state.
 - `src/Nabil.js` - the Nabil extractor: search query, regex, `parseNabil(body)`, its fixtures.
   One file per bank; extractors are pure and touch no Google service.
 
@@ -38,7 +39,7 @@ is in the sheet - and separates `UNLOGGED` (gap) from `UNPARSED` (regex bug).
 ## Scope boundary
 
 Deliberately small. Already considered and **rejected** — do not reintroduce:
-confidence scores; a review queue or status column; a `Processed`/`Runs` tab; a backfill scheduler;
+confidence scores; a review queue or status column; a `Processed`/`Runs` tab; a backfill *scheduler* (`backfill()` is run by hand, and is not on a trigger);
 a multi-vendor registry; error notification emails; DKIM verification; a list of the owner's own
 bank account numbers or any interbank-transfer detection.
 

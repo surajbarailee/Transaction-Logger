@@ -41,6 +41,7 @@ are derived from `HEADERS`, so inserting a column will not break it.
 | `sync()`  | nightly, automatic | `added N` |
 | `sync()`  | immediately again | `added 0` — the dedupe check |
 | `reset()` | while iterating on the parser | deletes data rows, keeps the header |
+| `backfill()` | once, repeatedly, for history | `added N before <date> - run backfill() again`, eventually `backfill complete` |
 | `audit()` | after a backfill | `N emails matched, N logged, 0 missing` |
 
 `audit()` re-walks the same search read-only and reports anything missing from the sheet — `UNLOGGED`
@@ -49,15 +50,19 @@ are derived from `HEADERS`, so inserting a column will not break it.
 
 `sync()` asks for Gmail + Sheets authorisation on its first manual run.
 
-## Manual backfill
+## Backfill
 
-Full history: drop the window from `NABIL_SEARCH` in [src/Nabil.js](src/Nabil.js) —
+`sync()` only looks at the last 7 days. To import everything older, run `backfill()` — repeatedly,
+until it logs `backfill complete`. No code change, no query editing.
 
-```js
-const NABIL_SEARCH = 'from:txn-alert@nabilbank.com in:anywhere';
+Each run walks *backwards* from the oldest row already in the sheet, so a run killed by the
+6 minute execution cap resumes exactly where it stopped rather than restarting at today's email.
+That is the whole reason it is a separate function from `sync()`.
+
+```
+added 312 before 2026/08/26 - run backfill() again
+added 289 before 2026/04/02 - run backfill() again
+backfill complete, nothing older than 2024/11/18
 ```
 
-`npm run push`, then run `sync()` repeatedly until it logs `added 0`. Each page is written as it is
-read, so a run that hits the 6 minute cap keeps what it found and the next run carries on.
-Put `newer_than:7d` back afterwards — every nightly run would otherwise walk the whole mailbox.
-Deduplication makes all of this safe to repeat.
+Then `audit()` to confirm nothing was missed.

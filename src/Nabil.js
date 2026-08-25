@@ -1,6 +1,7 @@
 /** Nabil Bank extractor. Pure - no Gmail, no Sheet. Returns a row object or null. */
 
-const NABIL_SEARCH = 'from:txn-alert@nabilbank.com newer_than:7d';
+const NABIL_FROM = 'from:txn-alert@nabilbank.com in:anywhere';
+const NABIL_SEARCH = NABIL_FROM + ' newer_than:7d';
 
 // Fields in order: date, time, Debit/Credit, amount, balance, remarks.
 // Remarks have no closing delimiter; the boilerplate footer terminates them, end-of-string is the fallback.

@@ -24,10 +24,15 @@ function sync() {
   const sheet = txnSheet();
   const seen = loggedIds(sheet);
 
-  // Paged, and written per page: a backfill that hits the 6 min cap keeps what it already found.
+  Logger.log('added ' + importAll(sheet, seen, NABIL_SEARCH));
+}
+
+/** Walks a search page by page, writing each page as it goes so a run killed by the 6 min
+ *  execution cap keeps everything it already found. Returns the number of rows written. */
+function importAll(sheet, seen, query) {
   let added = 0;
   for (let start = 0; ; start += PAGE) {
-    const threads = GmailApp.search(NABIL_SEARCH, start, PAGE);
+    const threads = GmailApp.search(query, start, PAGE);
     if (!threads.length) break;
 
     const rows = [];
@@ -46,7 +51,25 @@ function sync() {
     added += rows.length;
     if (threads.length < PAGE) break;
   }
-  Logger.log('added ' + added);
+  return added;
+}
+
+/** One-time history import, run repeatedly until it says complete. The oldest row already in the
+ *  sheet is the cursor, so each run starts where the last one stopped instead of at today. */
+function backfill() {
+  const sheet = txnSheet();
+  const seen = loggedIds(sheet);
+  const last = sheet.getLastRow();
+
+  const dates = last > 1 ? sheet.getRange(2, 1, last - 1, 1).getValues().map(r => r[0].getTime()) : [];
+  // before: is exclusive, so aim a day past the oldest row - that day gets re-read and deduped.
+  const cutoff = new Date((dates.length ? Math.min.apply(null, dates) : Date.now()) + 86400000);
+  const stamp = Utilities.formatDate(cutoff, Session.getScriptTimeZone(), 'yyyy/MM/dd');
+
+  const added = importAll(sheet, seen, NABIL_FROM + ' before:' + stamp);
+  Logger.log(added
+    ? 'added ' + added + ' before ' + stamp + ' - run backfill() again'
+    : 'backfill complete, nothing older than ' + stamp);
 }
 
 function setup() {
