@@ -1,0 +1,43 @@
+# Nabil transaction logger
+
+Personal Google Apps Script. Reads Nabil Bank alert emails (`txn-alert@nabilbank.com`) from Gmail
+nightly and writes one row per transaction into the `Transactions` tab of a Google Sheet.
+Single user, one bank. No web app, no server, no add-on.
+
+## Runtime constraints
+
+- Apps Script V8. Modern JS is fine; there is no module system, no `import`/`require`, no npm at runtime.
+  `src/Code.js` is one flat global scope.
+- ~6 minute execution cap per run.
+- `GmailApp.search()` returns at most 50 threads unless given explicit `start, max` args.
+- `@types/google-apps-script` is dev-only — for editor autocomplete, never uploaded.
+
+## Workflow
+
+Edit in `src/`, then `npm run push`. Run functions from the Apps Script editor in the browser
+(`npm run open`). `clasp run` needs extra GCP project setup and is deliberately not configured.
+`test()` is pure and also runnable under node with `Logger`/`GmailApp`/`SpreadsheetApp` stubbed.
+
+## The invariant: dedupe on Message ID
+
+The Gmail search window is 7 days, so every email is seen on several consecutive nightly runs.
+Column H holds the Gmail message ID. Each run reads column H into a `Set` in one range read and
+skips any message already there. There is no tracking tab — column H is the record.
+
+Verification: run `sync()` twice in a row; the second run must log `added 0`. If that ever fails,
+fix it before anything else.
+
+## Scope boundary
+
+Deliberately small. Already considered and **rejected** — do not reintroduce:
+confidence scores; a review queue or status column; a `Processed`/`Runs` tab; a backfill scheduler;
+a multi-vendor registry; error notification emails; DKIM verification; a list of the owner's own
+bank account numbers or any interbank-transfer detection.
+
+Unrecognised remarks are intentionally dumped raw (first 60 chars) with type `PAYMENT`.
+Odd raw text is preferred over a guess.
+
+## Adding a second bank later (eSewa, Khalti)
+
+Write a second `parseX(body)` alongside `parse()` returning the same object shape, and pick the
+parser by sender in `sync()`. Do not build a registry or abstraction until there is a second bank.
