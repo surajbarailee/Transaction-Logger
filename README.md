@@ -15,6 +15,10 @@ Logs Nabil Bank transaction alert emails into a Google Sheet, nightly.
    ```
 6. `npm run push`
 
+If `appsscript.json` changed, clasp prompts to confirm the overwrite and `npm run push` will
+appear to hang — run `npx clasp push -f` instead.
+
+
 ## Run order (Apps Script editor)
 
 | Function  | When | Expect |
