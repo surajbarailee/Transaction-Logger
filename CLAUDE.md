@@ -10,7 +10,10 @@ Single user, one bank. No web app, no server, no add-on.
   **Every file shares one global scope** - `src/Code.js` can call `parseNabil` with no import, and a
   second extractor must not reuse a name already taken. Prefix per bank (`NABIL_TXN`, `nabilRemark`).
 - ~6 minute execution cap per run.
-- `GmailApp.search()` returns at most 50 threads unless given explicit `start, max` args.
+- `GmailApp.search()` caps a single call at an undocumented number of threads and can return fewer
+  than asked for. Google documents only the failure mode: the unpaged call "will fail when the size
+  of all threads is too large for the system to handle." So `eachEmailPage` advances by how many
+  threads actually came back and stops only on an empty page - never treat a short page as the end.
 - `@types/google-apps-script` is dev-only — for editor autocomplete, never uploaded.
 
 ## Layout
