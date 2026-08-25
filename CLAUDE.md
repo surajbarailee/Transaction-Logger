@@ -15,7 +15,7 @@ Single user, one bank. No web app, no server, no add-on.
 
 ## Layout
 
-- `src/Code.js` - Gmail + Sheet plumbing: `sync`, `setup`, `reset`, `test`. Bank-agnostic.
+- `src/Code.js` - Gmail + Sheet plumbing: `sync`, `setup`, `reset`, `audit`, `test`. Bank-agnostic.
 - `src/Nabil.js` - the Nabil extractor: search query, regex, `parseNabil(body)`, its fixtures.
   One file per bank; extractors are pure and touch no Google service.
 
@@ -32,7 +32,8 @@ Column H holds the Gmail message ID. Each run reads column H into a `Set` in one
 skips any message already there. There is no tracking tab — column H is the record.
 
 Verification: run `sync()` twice in a row; the second run must log `added 0`. If that ever fails,
-fix it before anything else.
+fix it before anything else. `audit()` checks the other direction - every email the search matches
+is in column H - and separates `UNLOGGED` (gap) from `UNPARSED` (regex bug).
 
 ## Scope boundary
 

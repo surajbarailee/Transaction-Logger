@@ -33,6 +33,11 @@ appear to hang — run `npx clasp push -f` instead.
 | `sync()`  | nightly, automatic | `added N` |
 | `sync()`  | immediately again | `added 0` — the dedupe check |
 | `reset()` | while iterating on the parser | deletes data rows, keeps the header |
+| `audit()` | after a backfill | `N emails matched, N logged, 0 missing` |
+
+`audit()` re-walks the same search read-only and reports anything not in column H — `UNLOGGED`
+(never imported) or `UNPARSED` (the regex missed a real alert, i.e. a bug). It only covers whatever
+`NABIL_SEARCH` currently matches, so audit a backfill *before* restoring `newer_than:7d`.
 
 `sync()` asks for Gmail + Sheets authorisation on its first manual run.
 

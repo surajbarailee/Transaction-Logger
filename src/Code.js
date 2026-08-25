@@ -5,14 +5,21 @@ const HEADERS = ['Date', 'To / From', 'Direction', 'Amount', 'Type', 'Balance', 
 const MY_WALLETS = ['9800000001', '9800000002'];
 const PAGE = 100;  // GmailApp.search caps a single call well below a full backfill
 
-function sync() {
+/** Column H is the record of what has been imported. One range read, never a per-row lookup. */
+function loggedIds(sheet) {
+  const last = sheet.getLastRow();
+  return new Set(last > 1 ? sheet.getRange(2, 8, last - 1, 1).getValues().map(r => String(r[0])) : []);
+}
+
+function txnSheet() {
   const sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
   if (!sheet) throw new Error('Run setup() first.');
+  return sheet;
+}
 
-  const last = sheet.getLastRow();
-  const seen = new Set(
-    last > 1 ? sheet.getRange(2, 8, last - 1, 1).getValues().map(r => String(r[0])) : []
-  );
+function sync() {
+  const sheet = txnSheet();
+  const seen = loggedIds(sheet);
 
   // Paged, and written per page: a backfill that hits the 6 min cap keeps what it already found.
   let added = 0;
@@ -57,10 +64,34 @@ function setup() {
 }
 
 function reset() {
-  const sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
+  const sheet = txnSheet();
   const last = sheet.getLastRow();
   if (last > 1) sheet.deleteRows(2, last - 1);
   Logger.log('cleared ' + Math.max(last - 1, 0) + ' rows');
+}
+
+/** Read-only check that every alert email in NABIL_SEARCH made it into the sheet. Writes nothing. */
+function audit() {
+  const seen = loggedIds(txnSheet());
+  let total = 0, missing = 0;
+
+  for (let start = 0; ; start += PAGE) {
+    const threads = GmailApp.search(NABIL_SEARCH, start, PAGE);
+    if (!threads.length) break;
+    threads.forEach(thread => {
+      thread.getMessages().forEach(msg => {
+        total++;
+        if (seen.has(msg.getId())) return;
+        missing++;
+        // UNPARSED means the regex missed a real alert - that is a bug, not a gap.
+        const why = parseNabil(msg.getPlainBody()) ? 'UNLOGGED' : 'UNPARSED';
+        if (missing <= 20) Logger.log(why + ' ' + msg.getDate() + ' ' + msg.getId());
+      });
+    });
+    if (threads.length < PAGE) break;
+  }
+
+  Logger.log(total + ' emails matched, ' + (total - missing) + ' logged, ' + missing + ' missing');
 }
 
 function test() {
