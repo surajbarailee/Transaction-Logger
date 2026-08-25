@@ -33,7 +33,7 @@ Gmail ──> EmailFetcher ──> SingleDayExecutor ──> TransactionSheet
 |------|---------|
 | [src/Code.js](src/Code.js) | entry points you run from the editor, plus personal config |
 | [src/EmailFetcher.js](src/EmailFetcher.js) | Gmail queries and date windows |
-| [src/SingleDayExecutor.js](src/SingleDayExecutor.js) | one day → rows. The only writer. |
+| [src/SingleDayExecutor.js](src/SingleDayExecutor.js) | messages → rows. The only writer. `runDay()` redoes a single day. |
 | [src/TransactionSheet.js](src/TransactionSheet.js) | sheet schema, dedupe read, `setup`, `reset` |
 | [src/NabilEmailExtractor.js](src/NabilEmailExtractor.js) | the Nabil parser and its fixtures. One file per bank. |
 
@@ -46,7 +46,8 @@ Gmail ──> EmailFetcher ──> SingleDayExecutor ──> TransactionSheet
 | `sync()`  | nightly, automatic | `added N` |
 | `sync()`  | immediately again | `added 0` — the dedupe check |
 | `reset()` | while iterating on the parser | deletes data rows, keeps the header |
-| `backfill()` | once, repeatedly, for history | `added N before <date> - run backfill() again`, eventually `backfill complete` |
+| `backfill('2020-01-01')` | once, for history | `added N in 2020/01/01..2026/08/25` |
+| `runDay('2026-08-24')` | to redo one day after a parser fix | `2026/08/24: added N` |
 | `audit()` | after a backfill | `N emails matched, N logged, 0 missing` |
 
 `audit()` re-walks the same search read-only and reports anything missing from the sheet — `UNLOGGED`
@@ -57,20 +58,16 @@ Gmail ──> EmailFetcher ──> SingleDayExecutor ──> TransactionSheet
 
 ## Backfill
 
-`sync()` only covers the last week. For history, run `backfill()` — repeatedly, until it says
-complete. No code change, no query editing.
+One Gmail query for the whole range:
 
 ```
-backfill()                 // last 2 years
-backfill('2023-04-01')     // back to a date you choose
+backfill('2020-01-01')                  // that date until the oldest row already logged
+backfill('2020-01-01', '2021-01-01')    // an explicit window
+backfill()                              // last 2 years
 ```
 
-It walks backwards a day at a time from the oldest row already in the sheet and stops itself at
-4.5 minutes, before Apps Script kills the run at 6. Each run resumes where the last one stopped.
-
-```
-added 289, reached 2025/02/11 - run backfill() again
-backfill complete back to 2023/04/01, added 96
-```
+If it dies on the 6 minute execution cap, run it again — each page is written before the next is
+fetched, and with no `end` argument the range stops at the oldest row already in the sheet, so a
+re-run resumes rather than re-reading what it already did.
 
 Then `audit()` — same date argument — to confirm nothing was missed.

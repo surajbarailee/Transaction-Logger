@@ -19,9 +19,11 @@ One concern per file. Apps Script has no imports - every file shares one global 
 call each other by bare name and a new file must not reuse a name already taken.
 
 - `src/Code.js` - entry points (`sync`, `backfill`, `audit`, `test`) and personal config.
-- `src/EmailFetcher.js` - `fetchEmails(from, start, end)`, paging, date stamps. No bank knowledge.
-- `src/SingleDayExecutor.js` - `runDay(date, sheet, seen)`. The only writer of transaction rows;
-  `sync()` and `backfill()` both call it, so they cannot drift apart.
+- `src/EmailFetcher.js` - `eachEmailPage(from, start, end, fn)`: ONE Gmail query for the whole
+  window, walked in pages so the caller can write as it goes. Never query day by day - a range is
+  a range. `fetchEmails` is the collect-it-all wrapper.
+- `src/SingleDayExecutor.js` - `logMessages(messages, sheet, seen)`. The only writer of transaction
+  rows; `sync()`, `backfill()` and `runDay()` all go through it, so they cannot drift apart.
 - `src/TransactionSheet.js` - `HEADERS`, `txnSheet`, `loggedIds`, `appendRows`, `setup`, `reset`.
   Column positions derive from `HEADERS`; never hardcode an index.
 - `src/NabilEmailExtractor.js` - `NABIL_FROM`, the regex, `parseNabil(body)`, `testNabil()`. Pure.
@@ -56,5 +58,5 @@ Odd raw text is preferred over a guess.
 
 Copy `src/NabilEmailExtractor.js` to `src/EsewaEmailExtractor.js`: its own `ESEWA_FROM`, `parseEsewa(body)` returning the same
 object shape (`date, counterparty, direction, amount, type, balance, raw`), and its own `testEsewa()`
-added to `test()`. Then loop the two inside `runDay()` - that is the one place that needs to change. Do not build a registry or a base class - two
+added to `test()`. Then loop the two inside `logMessages()` - that is the one place that needs to change. Do not build a registry or a base class - two
 literal loops is less code than any abstraction over them.
