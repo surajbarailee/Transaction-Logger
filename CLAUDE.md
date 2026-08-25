@@ -7,10 +7,17 @@ Single user, one bank. No web app, no server, no add-on.
 ## Runtime constraints
 
 - Apps Script V8. Modern JS is fine; there is no module system, no `import`/`require`, no npm at runtime.
-  `src/Code.js` is one flat global scope.
+  **Every file shares one global scope** - `src/Code.js` can call `parseNabil` with no import, and a
+  second extractor must not reuse a name already taken. Prefix per bank (`NABIL_TXN`, `nabilRemark`).
 - ~6 minute execution cap per run.
 - `GmailApp.search()` returns at most 50 threads unless given explicit `start, max` args.
 - `@types/google-apps-script` is dev-only — for editor autocomplete, never uploaded.
+
+## Layout
+
+- `src/Code.js` - Gmail + Sheet plumbing: `sync`, `setup`, `reset`, `test`. Bank-agnostic.
+- `src/Nabil.js` - the Nabil extractor: search query, regex, `parseNabil(body)`, its fixtures.
+  One file per bank; extractors are pure and touch no Google service.
 
 ## Workflow
 
@@ -39,5 +46,7 @@ Odd raw text is preferred over a guess.
 
 ## Adding a second bank later (eSewa, Khalti)
 
-Write a second `parseX(body)` alongside `parse()` returning the same object shape, and pick the
-parser by sender in `sync()`. Do not build a registry or abstraction until there is a second bank.
+Copy `src/Nabil.js` to `src/Esewa.js`: its own `ESEWA_SEARCH`, `parseEsewa(body)` returning the same
+object shape (`date, counterparty, direction, amount, type, balance, raw`), and its own `testEsewa()`
+added to `test()`. Then loop the two in `sync()`. Do not build a registry or a base class - two
+literal loops is less code than any abstraction over them.

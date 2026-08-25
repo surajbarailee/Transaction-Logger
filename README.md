@@ -19,11 +19,16 @@ If `appsscript.json` changed, clasp prompts to confirm the overwrite and `npm ru
 appear to hang — run `npx clasp push -f` instead.
 
 
+## Layout
+
+- [src/Code.js](src/Code.js) - sheet + Gmail plumbing, bank-agnostic
+- [src/Nabil.js](src/Nabil.js) - the Nabil extractor and its fixtures. One file per bank.
+
 ## Run order (Apps Script editor)
 
 | Function  | When | Expect |
 |-----------|------|--------|
-| `test()`  | after any parser change | `6/6 passed` |
+| `test()`  | after any parser change | `nabil 6/6 passed`, then `all passed` |
 | `setup()` | once | creates the `Transactions` tab, headers, formats, daily 01:00 trigger |
 | `sync()`  | nightly, automatic | `added N` |
 | `sync()`  | immediately again | `added 0` — the dedupe check |
@@ -33,5 +38,5 @@ appear to hang — run `npx clasp push -f` instead.
 
 ## Manual backfill
 
-Widen the window in `SEARCH` in [src/Code.js](src/Code.js) — `newer_than:7d` → `newer_than:90d` —
+Widen the window in `NABIL_SEARCH` in [src/Nabil.js](src/Nabil.js) — `newer_than:7d` → `newer_than:90d` —
 push, run `sync()` a few times by hand, then change it back. Deduplication makes re-runs safe.
