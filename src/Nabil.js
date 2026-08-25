@@ -16,6 +16,7 @@ function parseNabil(body) {
   const remarks = rawRemarks.replace(/[,\s]+$/, '');
 
   return Object.assign({
+    account: 'Nabil',
     date: new Date(y, mo - 1, d, hh, mi),
     // Credit is unverified against a real email; layout assumed identical to Debit.
     direction: kind === 'Credit' ? 'IN' : 'OUT',
@@ -57,6 +58,7 @@ function testNabil() {
     const t = parseNabil(body);
     if (!t) { failed++; Logger.log('nabil ' + name + ': parse returned null'); return; }
     const bad = [];
+    if (t.account !== 'Nabil') bad.push('account=' + t.account);
     if (t.counterparty !== counterparty) bad.push('counterparty=' + t.counterparty);
     if (t.type !== type) bad.push('type=' + t.type);
     if (t.amount !== amount) bad.push('amount=' + t.amount);

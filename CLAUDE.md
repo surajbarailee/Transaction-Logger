@@ -28,12 +28,12 @@ Edit in `src/`, then `npm run push`. Run functions from the Apps Script editor i
 ## The invariant: dedupe on Message ID
 
 The Gmail search window is 7 days, so every email is seen on several consecutive nightly runs.
-Column H holds the Gmail message ID. Each run reads column H into a `Set` in one range read and
+The `Message ID` column holds the Gmail message ID (position derived from `HEADERS`, not hardcoded). Each run reads column H into a `Set` in one range read and
 skips any message already there. There is no tracking tab — column H is the record.
 
 Verification: run `sync()` twice in a row; the second run must log `added 0`. If that ever fails,
 fix it before anything else. `audit()` checks the other direction - every email the search matches
-is in column H - and separates `UNLOGGED` (gap) from `UNPARSED` (regex bug).
+is in the sheet - and separates `UNLOGGED` (gap) from `UNPARSED` (regex bug).
 
 ## Scope boundary
 

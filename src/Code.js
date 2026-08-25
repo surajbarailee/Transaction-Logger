@@ -1,14 +1,17 @@
 /** Bank alert emails -> Google Sheet. Personal, single user. Extractors live in their own files. */
 
 const SHEET_NAME = 'Transactions';
-const HEADERS = ['Date', 'To / From', 'Direction', 'Amount', 'Type', 'Balance', 'Raw Details', 'Message ID'];
+const HEADERS = ['Date', 'Account', 'To / From', 'Direction', 'Amount', 'Type', 'Balance', 'Remarks', 'Message ID'];
+// Derived, never hardcoded - inserting a column used to silently break the dedupe read.
+const COL = name => String.fromCharCode(65 + HEADERS.indexOf(name));
+const ID_COL = HEADERS.indexOf('Message ID') + 1;
 const MY_WALLETS = ['9800000001', '9800000002'];
 const PAGE = 100;  // GmailApp.search caps a single call well below a full backfill
 
-/** Column H is the record of what has been imported. One range read, never a per-row lookup. */
+/** The Message ID column is the record of what has been imported. One range read, never a per-row lookup. */
 function loggedIds(sheet) {
   const last = sheet.getLastRow();
-  return new Set(last > 1 ? sheet.getRange(2, 8, last - 1, 1).getValues().map(r => String(r[0])) : []);
+  return new Set(last > 1 ? sheet.getRange(2, ID_COL, last - 1, 1).getValues().map(r => String(r[0])) : []);
 }
 
 function txnSheet() {
@@ -35,7 +38,7 @@ function sync() {
         const t = parseNabil(msg.getPlainBody());
         if (!t) return;
         seen.add(id);
-        rows.push([t.date, t.counterparty, t.direction, t.amount, t.type, t.balance, t.raw, id]);
+        rows.push([t.date, t.account, t.counterparty, t.direction, t.amount, t.type, t.balance, t.raw, id]);
       });
     });
 
@@ -52,9 +55,8 @@ function setup() {
 
   sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
   sheet.setFrozenRows(1);
-  sheet.getRange('A2:A').setNumberFormat('yyyy-mm-dd hh:mm');
-  sheet.getRange('D2:D').setNumberFormat('#,##0.00');
-  sheet.getRange('F2:F').setNumberFormat('#,##0.00');
+  sheet.getRange(COL('Date') + '2:' + COL('Date')).setNumberFormat('yyyy-mm-dd hh:mm');
+  ['Amount', 'Balance'].forEach(c => sheet.getRange(COL(c) + '2:' + COL(c)).setNumberFormat('#,##0.00'));
 
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'sync')

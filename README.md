@@ -24,6 +24,14 @@ appear to hang — run `npx clasp push -f` instead.
 - [src/Code.js](src/Code.js) - sheet + Gmail plumbing, bank-agnostic
 - [src/Nabil.js](src/Nabil.js) - the Nabil extractor and its fixtures. One file per bank.
 
+## Columns
+
+`Date | Account | To / From | Direction | Amount | Type | Balance | Remarks | Message ID`
+
+`Remarks` is the bank's remarks field verbatim, so anything `To / From` drops — a note typed at
+payment time, a reference number — is still there. `Message ID` is the dedupe key; column positions
+are derived from `HEADERS`, so inserting a column will not break it.
+
 ## Run order (Apps Script editor)
 
 | Function  | When | Expect |
