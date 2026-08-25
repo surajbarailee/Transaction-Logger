@@ -15,10 +15,16 @@ Single user, one bank. No web app, no server, no add-on.
 
 ## Layout
 
-- `src/Code.js` - Gmail + Sheet plumbing: `sync`, `backfill`, `setup`, `reset`, `audit`, `test`. Bank-agnostic.
-  `backfill()` uses the oldest row in the sheet as its cursor - do not give it separate state.
-- `src/Nabil.js` - the Nabil extractor: search query, regex, `parseNabil(body)`, its fixtures.
-  One file per bank; extractors are pure and touch no Google service.
+One concern per file. Apps Script has no imports - every file shares one global scope, so these
+call each other by bare name and a new file must not reuse a name already taken.
+
+- `src/Code.js` - entry points (`sync`, `backfill`, `audit`, `test`) and personal config.
+- `src/EmailFetcher.js` - `fetchEmails(from, start, end)`, paging, date stamps. No bank knowledge.
+- `src/SingleDayExecutor.js` - `runDay(date, sheet, seen)`. The only writer of transaction rows;
+  `sync()` and `backfill()` both call it, so they cannot drift apart.
+- `src/TransactionSheet.js` - `HEADERS`, `txnSheet`, `loggedIds`, `appendRows`, `setup`, `reset`.
+  Column positions derive from `HEADERS`; never hardcode an index.
+- `src/NabilEmailExtractor.js` - `NABIL_FROM`, the regex, `parseNabil(body)`, `testNabil()`. Pure.
 
 ## Workflow
 
@@ -48,7 +54,7 @@ Odd raw text is preferred over a guess.
 
 ## Adding a second bank later (eSewa, Khalti)
 
-Copy `src/Nabil.js` to `src/Esewa.js`: its own `ESEWA_SEARCH`, `parseEsewa(body)` returning the same
+Copy `src/NabilEmailExtractor.js` to `src/EsewaEmailExtractor.js`: its own `ESEWA_FROM`, `parseEsewa(body)` returning the same
 object shape (`date, counterparty, direction, amount, type, balance, raw`), and its own `testEsewa()`
-added to `test()`. Then loop the two in `sync()`. Do not build a registry or a base class - two
+added to `test()`. Then loop the two inside `runDay()` - that is the one place that needs to change. Do not build a registry or a base class - two
 literal loops is less code than any abstraction over them.

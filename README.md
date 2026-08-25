@@ -18,19 +18,24 @@ Logs Nabil Bank transaction alert emails into a Google Sheet, nightly.
 If `appsscript.json` changed, clasp prompts to confirm the overwrite and `npm run push` will
 appear to hang — run `npx clasp push -f` instead.
 
-
 ## Layout
 
-- [src/Code.js](src/Code.js) - sheet + Gmail plumbing, bank-agnostic
-- [src/Nabil.js](src/Nabil.js) - the Nabil extractor and its fixtures. One file per bank.
+```
+Gmail ──> EmailFetcher ──> SingleDayExecutor ──> TransactionSheet
+              (from,          (one day,               (schema,
+           start, end)      the only writer)        reads, writes)
+                                  ^
+                                  │
+                    Code.js: sync() cron · backfill() · audit()
+```
 
-## Columns
-
-`Date | Account | To / From | Direction | Amount | Type | Balance | Remarks | Message ID`
-
-`Remarks` is the bank's remarks field verbatim, so anything `To / From` drops — a note typed at
-payment time, a reference number — is still there. `Message ID` is the dedupe key; column positions
-are derived from `HEADERS`, so inserting a column will not break it.
+| File | Concern |
+|------|---------|
+| [src/Code.js](src/Code.js) | entry points you run from the editor, plus personal config |
+| [src/EmailFetcher.js](src/EmailFetcher.js) | Gmail queries and date windows |
+| [src/SingleDayExecutor.js](src/SingleDayExecutor.js) | one day → rows. The only writer. |
+| [src/TransactionSheet.js](src/TransactionSheet.js) | sheet schema, dedupe read, `setup`, `reset` |
+| [src/NabilEmailExtractor.js](src/NabilEmailExtractor.js) | the Nabil parser and its fixtures. One file per bank. |
 
 ## Run order (Apps Script editor)
 
@@ -46,23 +51,26 @@ are derived from `HEADERS`, so inserting a column will not break it.
 
 `audit()` re-walks the same search read-only and reports anything missing from the sheet — `UNLOGGED`
 (never imported) or `UNPARSED` (the regex missed a real alert, i.e. a bug). It only covers whatever
-`NABIL_SEARCH` currently matches, so audit a backfill *before* restoring `newer_than:7d`.
+`audit()` takes the same optional date argument as `backfill()`.
 
 `sync()` asks for Gmail + Sheets authorisation on its first manual run.
 
 ## Backfill
 
-`sync()` only looks at the last 7 days. To import everything older, run `backfill()` — repeatedly,
-until it logs `backfill complete`. No code change, no query editing.
-
-Each run walks *backwards* from the oldest row already in the sheet, so a run killed by the
-6 minute execution cap resumes exactly where it stopped rather than restarting at today's email.
-That is the whole reason it is a separate function from `sync()`.
+`sync()` only covers the last week. For history, run `backfill()` — repeatedly, until it says
+complete. No code change, no query editing.
 
 ```
-added 312 before 2026/08/26 - run backfill() again
-added 289 before 2026/04/02 - run backfill() again
-backfill complete, nothing older than 2024/11/18
+backfill()                 // last 2 years
+backfill('2023-04-01')     // back to a date you choose
 ```
 
-Then `audit()` to confirm nothing was missed.
+It walks backwards a day at a time from the oldest row already in the sheet and stops itself at
+4.5 minutes, before Apps Script kills the run at 6. Each run resumes where the last one stopped.
+
+```
+added 289, reached 2025/02/11 - run backfill() again
+backfill complete back to 2023/04/01, added 96
+```
+
+Then `audit()` — same date argument — to confirm nothing was missed.
