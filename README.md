@@ -38,5 +38,13 @@ appear to hang — run `npx clasp push -f` instead.
 
 ## Manual backfill
 
-Widen the window in `NABIL_SEARCH` in [src/Nabil.js](src/Nabil.js) — `newer_than:7d` → `newer_than:90d` —
-push, run `sync()` a few times by hand, then change it back. Deduplication makes re-runs safe.
+Full history: drop the window from `NABIL_SEARCH` in [src/Nabil.js](src/Nabil.js) —
+
+```js
+const NABIL_SEARCH = 'from:txn-alert@nabilbank.com in:anywhere';
+```
+
+`npm run push`, then run `sync()` repeatedly until it logs `added 0`. Each page is written as it is
+read, so a run that hits the 6 minute cap keeps what it found and the next run carries on.
+Put `newer_than:7d` back afterwards — every nightly run would otherwise walk the whole mailbox.
+Deduplication makes all of this safe to repeat.
