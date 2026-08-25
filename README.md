@@ -43,7 +43,7 @@ are derived from `HEADERS`, so inserting a column will not break it.
 | `reset()` | while iterating on the parser | deletes data rows, keeps the header |
 | `audit()` | after a backfill | `N emails matched, N logged, 0 missing` |
 
-`audit()` re-walks the same search read-only and reports anything not in column H — `UNLOGGED`
+`audit()` re-walks the same search read-only and reports anything missing from the sheet — `UNLOGGED`
 (never imported) or `UNPARSED` (the regex missed a real alert, i.e. a bug). It only covers whatever
 `NABIL_SEARCH` currently matches, so audit a backfill *before* restoring `newer_than:7d`.
 
