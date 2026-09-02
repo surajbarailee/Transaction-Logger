@@ -1,8 +1,8 @@
 {
-  "name": "nabil-txn-logger",
+  "name": "transaction-logger",
   "version": "1.0.0",
   "private": true,
-  "description": "Logs Nabil Bank transaction alert emails into a Google Sheet",
+  "description": "Logs transaction alert emails into a Google Sheet",
   "scripts": {
     "push": "clasp push",
     "watch": "clasp push --watch",
