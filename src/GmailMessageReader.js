@@ -1,13 +1,26 @@
 const GMAIL_PAGE_SIZE = 100;
 const SEARCH_PADDING_MS = 24 * 60 * 60 * 1000;
+const WORD_SEARCH_EXCLUSIONS = '-in:spam -in:sent -in:chats';
 
 class GmailMessageReader {
-  constructor(senders) {
-    this.senders = senders.map(sender => sender.trim().toLowerCase()).filter(sender => sender);
+  static fromSenders(senders) {
+    const addresses = senders.map(sender => sender.trim().toLowerCase()).filter(sender => sender);
+    const criteria = addresses.length === 0 ? '' : '{' + addresses.map(address => 'from:' + address).join(' ') + '}';
+    return new GmailMessageReader(criteria, address => addresses.some(sender => address === sender || address.endsWith('@' + sender)));
+  }
+
+  static containingAnyOf(words) {
+    const criteria = '{' + words.map(word => '"' + word + '"').join(' ') + '} ' + WORD_SEARCH_EXCLUSIONS;
+    return new GmailMessageReader(criteria, () => true);
+  }
+
+  constructor(criteria, acceptsSender) {
+    this.criteria = criteria;
+    this.acceptsSender = acceptsSender;
   }
 
   messagesBetween(start, end) {
-    if (this.senders.length === 0) {
+    if (!this.criteria) {
       return [];
     }
     return withoutDuplicates(this.search(start, end))
@@ -30,19 +43,14 @@ class GmailMessageReader {
   }
 
   queryFor(start, end) {
-    const senders = this.senders.map(sender => 'from:' + sender).join(' ');
-    return 'in:anywhere {' + senders + '}' +
+    return 'in:anywhere ' + this.criteria +
       ' after:' + epochSeconds(start.getTime() - SEARCH_PADDING_MS) +
       ' before:' + epochSeconds(end.getTime() + SEARCH_PADDING_MS);
   }
 
   accepts(message, start, end) {
     const date = message.getDate();
-    return date >= start && date < end && this.isKnownSender(addressOf(message.getFrom()));
-  }
-
-  isKnownSender(address) {
-    return this.senders.some(sender => address === sender || address.endsWith('@' + sender));
+    return date >= start && date < end && this.acceptsSender(addressOf(message.getFrom()));
   }
 }
 
@@ -53,6 +61,11 @@ function epochSeconds(milliseconds) {
 function addressOf(from) {
   const angled = /<(.+)>/.exec(from);
   return (angled ? angled[1] : from).trim().toLowerCase();
+}
+
+function displayNameOf(from) {
+  const named = /^\s*"?([^"<]*?)"?\s*</.exec(from);
+  return named ? named[1].trim() : '';
 }
 
 function withoutDuplicates(messages) {

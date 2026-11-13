@@ -2,13 +2,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DAILY_LOOKBACK_DAYS = 7;
 const MONTHLY_LOOKBACK_DAYS = 31;
 const HISTORY_YEARS = 10;
-const FIRST_RUN_CHUNK_DAYS = 30;
-const FIRST_RUN_TIME_BUDGET_MS = 5 * 60 * 1000;
-const FIRST_RUN_PROGRESS_KEY = 'firstTimeRunReachedDate';
 const DAILY_RUN_HOUR = 1;
 const MONTHLY_RUN_DAY = 1;
 const MONTHLY_RUN_HOUR = 3;
 const TRANSACTION_SENDERS = ['txn-alert@nabilbank.com'];
+const TRANSACTION_WORDS = ['debited', 'credited', 'transaction', 'txn', 'fund transfer', 'NPR', 'Rs', 'payment', 'receipt', 'wallet'];
 const OWN_WALLETS = ['9800000001', '9800000002'];
 
 function installTriggers() {
@@ -26,23 +24,23 @@ function monthlyRun() {
 }
 
 function firstTimeRun() {
-  const progress = PropertiesService.getScriptProperties();
-  const historyStart = yearsAgo(HISTORY_YEARS);
-  const deadline = Date.now() + FIRST_RUN_TIME_BUDGET_MS;
-  let end = new Date(progress.getProperty(FIRST_RUN_PROGRESS_KEY) || Date.now());
-  while (end > historyStart && Date.now() < deadline) {
-    const start = new Date(Math.max(end.getTime() - FIRST_RUN_CHUNK_DAYS * DAY_MS, historyStart.getTime()));
-    logTransactionsBetween(start, end);
-    progress.setProperty(FIRST_RUN_PROGRESS_KEY, start.toISOString());
-    end = start;
-  }
+  const finished = walkHistory('firstTimeRun', logTransactionsBetween);
   transactionSheet().sortByDate();
-  if (end > historyStart) {
-    Logger.log('Reached %s. Run firstTimeRun again to continue.', end);
-    return;
+  if (finished) {
+    Logger.log('Finished. Every alert since %s has been read.', yearsAgo(HISTORY_YEARS));
   }
-  progress.deleteProperty(FIRST_RUN_PROGRESS_KEY);
-  Logger.log('Finished. Every alert since %s has been read.', historyStart);
+}
+
+function scanSenders() {
+  const senders = new SenderTab(SpreadsheetApp.getActive());
+  if (!hasHistoryProgress('scanSenders')) {
+    senders.clearCounts();
+  }
+  const reader = GmailMessageReader.containingAnyOf(TRANSACTION_WORDS);
+  const finished = walkHistory('scanSenders', (start, end) => senders.record(reader.messagesBetween(start, end)));
+  if (finished) {
+    Logger.log('Finished. %s senders are listed in the Senders tab.', senders.senderCount());
+  }
 }
 
 function logLastDays(days) {
@@ -53,7 +51,7 @@ function logLastDays(days) {
 function logTransactionsBetween(start, end) {
   const sheet = transactionSheet();
   const logged = sheet.loggedEmailIds();
-  const unlogged = new GmailMessageReader(TRANSACTION_SENDERS)
+  const unlogged = GmailMessageReader.fromSenders(TRANSACTION_SENDERS)
     .messagesBetween(start, end)
     .filter(message => !logged.has(message.getId()));
   const transactions = transactionsFrom(unlogged, new NabilAlertParser(OWN_WALLETS));
@@ -76,10 +74,4 @@ function transactionsFrom(messages, parser) {
 
 function transactionSheet() {
   return new TransactionSheet(SpreadsheetApp.getActive());
-}
-
-function yearsAgo(years) {
-  const date = new Date();
-  date.setFullYear(date.getFullYear() - years);
-  return date;
 }
