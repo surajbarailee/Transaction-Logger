@@ -1,5 +1,6 @@
 const TRANSACTIONS_SHEET_NAME = 'Transactions';
 const TRANSACTION_HEADERS = ['Date', 'Account', 'To / From', 'Direction', 'Amount', 'Type', 'Balance', 'Remarks', 'Email ID'];
+const DATE_COLUMN = TRANSACTION_HEADERS.indexOf('Date') + 1;
 const EMAIL_ID_COLUMN = TRANSACTION_HEADERS.indexOf('Email ID') + 1;
 const DATE_FORMAT = 'yyyy-mm-dd hh:mm';
 const MONEY_FORMAT = '#,##0.00';
@@ -11,12 +12,21 @@ class TransactionSheet {
   }
 
   loggedEmailIds() {
-    const rowCount = this.sheet.getLastRow() - 1;
-    if (rowCount < 1) {
+    if (this.dataRowCount() === 0) {
       return new Set();
     }
-    const ids = this.sheet.getRange(2, EMAIL_ID_COLUMN, rowCount, 1).getValues();
+    const ids = this.sheet.getRange(2, EMAIL_ID_COLUMN, this.dataRowCount(), 1).getValues();
     return new Set(ids.map(([id]) => String(id)));
+  }
+
+  sortByDate() {
+    if (this.dataRowCount() > 1) {
+      this.sheet.getRange(2, 1, this.dataRowCount(), this.sheet.getLastColumn()).sort(DATE_COLUMN);
+    }
+  }
+
+  dataRowCount() {
+    return Math.max(this.sheet.getLastRow() - 1, 0);
   }
 
   append(transactions) {
