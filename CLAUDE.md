@@ -22,14 +22,19 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
 
 ## Architecture
 
-- `src/Code.js` holds the config constants and the entry points.
-  - `installTrigger()` is run by hand. It replaces any trigger for `run` with a daily one at `DAILY_RUN_HOUR`.
-  - `run()` is the nightly job. It reads the last 7 days (`LOOKBACK_MS`) of mail from `TRANSACTION_SENDERS`, skips every email whose ID is already in the sheet, parses the rest, and appends one row each. Re-running it is safe. An alert it can't parse is logged and retried every night while it is still inside the window.
+- `src/Code.js` holds the config constants and the entry points. The editor's Run button can't pass arguments, so every entry point is a no-argument wrapper around `logTransactionsBetween(start, end)`.
+  - `logTransactionsBetween(start, end)` reads the mail from `TRANSACTION_SENDERS` in that range. It skips every email whose ID is already in the sheet, parses the rest, and appends one row each. Re-running any range is safe. An alert it can't parse is logged and skipped, and a later run over the same range tries it again.
+  - `dailyRun()` covers the last 7 days. Its trigger fires daily at `DAILY_RUN_HOUR`.
+  - `monthlyRun()` covers the last 31 days. Its trigger fires on day `MONTHLY_RUN_DAY` at `MONTHLY_RUN_HOUR`.
+  - `firstTimeRun()` is run by hand. It walks back 10 years in 30-day chunks.
+    - It stops after about 5 minutes and saves how far it got in the Script Property `firstTimeRunReachedDate`.
+    - Run it again until the log says `Finished`. It then clears that property and sorts the tab by date.
+  - `installTriggers()` is run by hand. It deletes every trigger in the project, then creates the daily and monthly ones.
 - `src/GmailMessageReader.js` works only with Gmail and knows nothing about banks or the sheet.
   - An email counts as a transaction email because of its sender. Each sender entry is either a full address or a bare domain.
   - `messagesBetween(start, end)` makes one `in:anywhere` search, padded by a day on each side, and pages until a page comes back empty.
   - Search returns whole threads, so it keeps only the messages whose own date is in the window and whose sender matches. It then drops duplicate IDs and sorts the rest oldest first.
-- `src/NabilAlertParser.js` turns one Nabil alert body into a transaction, or `null` when the body isn't an alert. `OWN_WALLETS` in `Code.js` marks eSewa loads into the owner's own wallets as `TRANSFER`. Today `run()` passes every message to this parser.
+- `src/NabilAlertParser.js` turns one Nabil alert body into a transaction, or `null` when the body isn't an alert. `OWN_WALLETS` in `Code.js` marks eSewa loads into the owner's own wallets as `TRANSFER`. Today `logTransactionsBetween` passes every message to this parser.
 - `src/TransactionSheet.js` owns the `Transactions` tab. On first use it creates the tab with headers. It reads the logged email IDs and appends rows.
   - The column order lives in both `TRANSACTION_HEADERS` and `rowOf`, so change them together.
   - The Email ID column is the only record of what has been logged. It is read by position, so new columns go to the right of it.
@@ -47,11 +52,14 @@ Apps Script gotchas:
 
 ## Status (2026-11-13)
 
-Nabil alerts now go all the way from Gmail to the `Transactions` tab. The run uses a 7-day window and skips emails already logged, using the Gmail message ID.
+Nabil alerts now go all the way from Gmail to the `Transactions` tab, and every run skips emails whose Gmail message ID is already logged. There are three runners:
+- `dailyRun()` covers 7 days.
+- `monthlyRun()` covers 31 days.
+- `firstTimeRun()` imports up to 10 years of history.
 
 Not built yet: any sender beyond Nabil, such as eSewa or Khalti. Each one needs:
 - its alert address in `TRANSACTION_SENDERS`
 - its own parser
-- a way for `run()` to send each message to the right parser
+- a way for `logTransactionsBetween` to send each message to the right parser
 
 The first version was deleted on 2026-09-02. You can read it at commit `b431658`. It used the same nine columns in the same order, so a `Transactions` tab it left behind still works with this code.
