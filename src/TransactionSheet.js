@@ -56,13 +56,13 @@ function columnBelowHeader(sheet, header) {
 function rowOf(transaction) {
   return [
     transaction.date,
-    transaction.account,
-    transaction.counterparty,
+    plainText(transaction.account),
+    plainText(transaction.counterparty),
     transaction.direction,
     transaction.amount,
     transaction.type,
     transaction.balance,
-    transaction.remarks,
+    plainText(transaction.remarks),
     transaction.emailId
   ];
 }
