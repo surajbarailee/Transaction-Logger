@@ -24,11 +24,15 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
 
 - `src/Code.js` holds the config constants and the entry points.
   - `installTrigger()` is run by hand. It replaces any trigger for `run` with a daily one at `DAILY_RUN_HOUR`.
-  - `run()` is the nightly job. It asks `GmailMessageReader` for the mail from `TRANSACTION_SENDERS` sent during `[now - LOOKBACK_MS, now)`.
+  - `run()` is the nightly job. It reads the last 7 days (`LOOKBACK_MS`) of mail from `TRANSACTION_SENDERS`, skips every email whose ID is already in the sheet, parses the rest, and appends one row each. Re-running it is safe. An alert it can't parse is logged and retried every night while it is still inside the window.
 - `src/GmailMessageReader.js` works only with Gmail and knows nothing about banks or the sheet.
   - An email counts as a transaction email because of its sender. Each sender entry is either a full address or a bare domain.
   - `messagesBetween(start, end)` makes one `in:anywhere` search, padded by a day on each side, and pages until a page comes back empty.
   - Search returns whole threads, so it keeps only the messages whose own date is in the window and whose sender matches. It then drops duplicate IDs and sorts the rest oldest first.
+- `src/NabilAlertParser.js` turns one Nabil alert body into a transaction, or `null` when the body isn't an alert. `OWN_WALLETS` in `Code.js` marks eSewa loads into the owner's own wallets as `TRANSFER`. Today `run()` passes every message to this parser.
+- `src/TransactionSheet.js` owns the `Transactions` tab. On first use it creates the tab with headers. It reads the logged email IDs and appends rows.
+  - The column order lives in both `TRANSACTION_HEADERS` and `rowOf`, so change them together.
+  - The Email ID column is the only record of what has been logged. It is read by position, so new columns go to the right of it.
 - `src/appsscript.json` sets the time zone to `Asia/Kathmandu`, and the trigger hour uses that zone. `atHour(1)` fires once a day at some point between 01:00 and 02:00.
 
 Apps Script gotchas:
@@ -41,18 +45,13 @@ Apps Script gotchas:
 
 - Source files contain no comments, including `ponytail:` notes. Names and small functions carry the meaning. Caveats go in chat.
 
-## Status (2026-11-07)
+## Status (2026-11-13)
 
-The project is mid-rebuild. A working Nabil-only version was deleted on 2026-09-02. It had a regex parser, a `Transactions` tab, dedupe on message ID, and `backfill`/`audit`. You can read it at commit `b431658`. For example, `git show b431658:src/NabilEmailExtractor.js` shows the alert email format and sample bodies.
+Nabil alerts now go all the way from Gmail to the `Transactions` tab. The run uses a 7-day window and skips emails already logged, using the Gmail message ID.
 
-- Built:
-  - `installTrigger()`
-  - `GmailMessageReader`
-  - `run()`, which fetches the last 24 h of mail from `txn-alert@nabilbank.com` and only logs the count
-- Not built yet:
-  - parsing an email into date, amount, in/out, counterparty and balance
-  - writing rows to the sheet
-  - any sender beyond Nabil, such as eSewa or Khalti
-  - dedupe
+Not built yet: any sender beyond Nabil, such as eSewa or Khalti. Each one needs:
+- its alert address in `TRANSACTION_SENDERS`
+- its own parser
+- a way for `run()` to send each message to the right parser
 
-Until dedupe exists, the 24 h window has to be exact. A run that fires late or fails skips mail, and a run that fires early reads some mail twice. The old version handled this with a 7-day window plus the message-ID check.
+The first version was deleted on 2026-09-02. You can read it at commit `b431658`. It used the same nine columns in the same order, so a `Transactions` tab it left behind still works with this code.
