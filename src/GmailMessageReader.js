@@ -31,7 +31,7 @@ class GmailMessageReader {
   search(start, end) {
     const query = this.queryFor(start, end);
     const messages = [];
-    for (let offset = 0; ; offset += GMAIL_PAGE_SIZE) {
+    for (let offset = 0; ; ) {
       const threads = GmailApp.search(query, offset, GMAIL_PAGE_SIZE);
       if (threads.length === 0) {
         return messages;
@@ -39,6 +39,7 @@ class GmailMessageReader {
       GmailApp.getMessagesForThreads(threads).forEach(thread => {
         thread.forEach(message => messages.push(message));
       });
+      offset += threads.length;
     }
   }
 
