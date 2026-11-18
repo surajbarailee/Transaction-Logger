@@ -27,6 +27,16 @@ class SenderTab {
     return this.dataRowCount();
   }
 
+  tickedSenders() {
+    const ticked = Array.from(this.read().values())
+      .filter(sender => sender.isTransaction)
+      .map(sender => sender.address);
+    if (ticked.length === 0) {
+      throw new Error('No sender is ticked in the Senders tab.');
+    }
+    return ticked;
+  }
+
   read() {
     const senders = new Map();
     if (this.dataRowCount() === 0) {

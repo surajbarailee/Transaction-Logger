@@ -1,4 +1,3 @@
-const TRANSACTIONS_SHEET_NAME = 'Transactions';
 const TRANSACTION_HEADERS = ['Date', 'Account', 'To / From', 'Direction', 'Amount', 'Type', 'Balance', 'Remarks', 'Email ID'];
 const DATE_COLUMN = TRANSACTION_HEADERS.indexOf('Date') + 1;
 const EMAIL_ID_COLUMN = TRANSACTION_HEADERS.indexOf('Email ID') + 1;
@@ -7,16 +6,12 @@ const MONEY_FORMAT = '#,##0.00';
 const TEXT_FORMAT = '@';
 
 class TransactionSheet {
-  constructor(spreadsheet) {
-    this.sheet = spreadsheet.getSheetByName(TRANSACTIONS_SHEET_NAME) || createTransactionsSheet(spreadsheet);
+  constructor(spreadsheet, name) {
+    this.sheet = spreadsheet.getSheetByName(name) || createTransactionsSheet(spreadsheet, name);
   }
 
   loggedEmailIds() {
-    if (this.dataRowCount() === 0) {
-      return new Set();
-    }
-    const ids = this.sheet.getRange(2, EMAIL_ID_COLUMN, this.dataRowCount(), 1).getValues();
-    return new Set(ids.map(([id]) => String(id)));
+    return new Set(textsBelowHeader(this.sheet, EMAIL_ID_COLUMN));
   }
 
   sortByDate() {
@@ -30,17 +25,36 @@ class TransactionSheet {
   }
 
   append(transactions) {
-    if (transactions.length === 0) {
+    const logged = this.loggedEmailIds();
+    const unlogged = transactions.filter(transaction => {
+      const isNew = !logged.has(transaction.emailId);
+      logged.add(transaction.emailId);
+      return isNew;
+    });
+    if (unlogged.length === 0) {
       return;
     }
-    const firstRow = this.sheet.getLastRow() + 1;
-    this.sheet.getRange(firstRow, EMAIL_ID_COLUMN, transactions.length, 1).setNumberFormat(TEXT_FORMAT);
-    this.sheet.getRange(firstRow, 1, transactions.length, TRANSACTION_HEADERS.length).setValues(transactions.map(rowOf));
+    const firstRow = firstAppendRow(this.sheet, unlogged.length);
+    this.sheet.getRange(firstRow, EMAIL_ID_COLUMN, unlogged.length, 1).setNumberFormat(TEXT_FORMAT);
+    this.sheet.getRange(firstRow, 1, unlogged.length, TRANSACTION_HEADERS.length).setValues(unlogged.map(transactionRowOf));
+    this.sortByDate();
   }
 }
 
-function createTransactionsSheet(spreadsheet) {
-  const sheet = spreadsheet.insertSheet(TRANSACTIONS_SHEET_NAME);
+function appendToYearTabs(spreadsheet, transactions) {
+  const byYear = new Map();
+  transactions.forEach(transaction => {
+    const year = String(transaction.date.getFullYear());
+    if (!byYear.has(year)) {
+      byYear.set(year, []);
+    }
+    byYear.get(year).push(transaction);
+  });
+  byYear.forEach((yearTransactions, year) => new TransactionSheet(spreadsheet, year).append(yearTransactions));
+}
+
+function createTransactionsSheet(spreadsheet, name) {
+  const sheet = spreadsheet.insertSheet(name);
   sheet.getRange(1, 1, 1, TRANSACTION_HEADERS.length).setValues([TRANSACTION_HEADERS]).setFontWeight('bold');
   sheet.setFrozenRows(1);
   columnBelowHeader(sheet, 'Date').setNumberFormat(DATE_FORMAT);
@@ -53,7 +67,7 @@ function columnBelowHeader(sheet, header) {
   return sheet.getRange(2, TRANSACTION_HEADERS.indexOf(header) + 1, sheet.getMaxRows() - 1, 1);
 }
 
-function rowOf(transaction) {
+function transactionRowOf(transaction) {
   return [
     transaction.date,
     plainText(transaction.account),

@@ -64,6 +64,10 @@ function addressOf(from) {
   return (angled ? angled[1] : from).trim().toLowerCase();
 }
 
+function domainOf(address) {
+  return address.slice(address.lastIndexOf('@') + 1);
+}
+
 function displayNameOf(from) {
   const named = /^\s*"?([^"<]*?)"?\s*</.exec(from);
   return named ? named[1].trim() : '';
