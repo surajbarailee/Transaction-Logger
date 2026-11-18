@@ -22,11 +22,15 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
 
 ## Architecture
 
-- `src/Code.js` holds the config constants and the entry points. The editor's Run button can't pass arguments, so every entry point is a no-argument wrapper around `logTransactionsBetween(start, end)`.
-  - `logTransactionsBetween(start, end)` reads the mail from `TRANSACTION_SENDERS` in that range. It skips every email whose ID is already in the sheet, parses the rest, and appends one row each. Re-running any range is safe. An alert it can't parse is logged and skipped, and a later run over the same range tries it again.
+- `src/Code.js` holds the config constants and the entry points. The editor's Run button can't pass arguments, so every entry point takes none.
+  - `parsersByDomain()` maps a sender's email domain to its parser. Only `nabilbank.com` has one so far. Adding a parser means a new file plus one line here.
+  - `logTransactionsBetween(start, end)` reads the mail in that range from the senders ticked in the Senders tab, and skips every email whose ID is already in the Raw emails tab. It parses the rest, appends their transactions to the year tabs, then copies each email into Raw with its status. Re-running any range is safe.
+    - A parser that throws, or returns a `date` that isn't a valid Date, marks only that email `Not recognised` and logs why. The rest of the run carries on.
+  - `withScriptLock(work)` makes runs take turns. `logTransactionsBetween`, `parseRaw` and each write of `scanSenders` hold the script lock, so a trigger and a hand-run can't interleave. A run that waits longer than `LOCK_WAIT_MS` (2 minutes) fails, and the next one catches up.
   - `dailyRun()` covers the last 7 days. Its trigger fires daily at `DAILY_RUN_HOUR`.
   - `monthlyRun()` covers the last 31 days. Its trigger fires on day `MONTHLY_RUN_DAY` at `MONTHLY_RUN_HOUR`.
-  - `firstTimeRun()` is run by hand. It imports 10 years of history through `walkHistory`, then sorts the tab by date.
+  - `firstTimeRun()` is run by hand. It reads 10 years of history through `walkHistory`. Once a walk has finished, running it again with a new sender ticked pulls in that sender's history. A sender ticked while a walk is part way misses the stretch already walked.
+  - `parseRaw()` is run by hand after a parser is added, or extended to recognise emails it missed. It re-parses every Raw email that isn't Parsed, from the saved text, without reading Gmail. Parsed rows are never re-parsed: to redo one, delete its year-tab row and set its Raw status to `Not recognised`.
   - `scanSenders()` is run by hand. It searches the last 10 years of Gmail for any of `TRANSACTION_WORDS` and records, for each sender, how many matching emails it sent, in the Senders tab. A fresh scan resets the counts and keeps the ticks.
   - `installTriggers()` is run by hand. It deletes every trigger in the project, then creates the daily and monthly ones.
 - `src/HistoryWalk.js` holds `walkHistory(runnerName, visitRange)`, used by both `firstTimeRun` and `scanSenders`.
@@ -36,21 +40,27 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
 - `src/GmailMessageReader.js` works only with Gmail and knows nothing about banks or the sheet. Build it with one of two factories:
   - `GmailMessageReader.fromSenders(senders)` reads mail from specific senders. Each entry is either a full address or a bare domain. An empty list never searches Gmail.
   - `GmailMessageReader.containingAnyOf(words)` reads mail containing any of the words, leaving out Spam, Sent and Chats.
-  - `messagesBetween(start, end)` makes one `in:anywhere` search, padded by a day on each side, and pages until a page comes back empty.
+  - `messagesBetween(start, end)` makes one `in:anywhere` search, padded by a day on each side, and pages until a page comes back empty. Each page starts after the threads already returned, because Gmail can return a short page; stepping by the page size skips mail.
   - Search returns whole threads, so it keeps only the messages whose own date is in the window and whose sender matches. It then drops duplicate IDs and sorts the rest oldest first.
 - `src/SenderTab.js` owns the Senders tab.
   - Columns: Sender, Name, Emails, Latest subject, First seen, Last seen, and a `Transactions?` checkbox.
-  - Rows are sorted by email count, and the owner ticks the real transaction senders.
+  - Rows are sorted by email count. The owner ticks the real transaction senders, and `tickedSenders()` is the sender list every run reads. It throws when nothing is ticked, so a deleted or emptied Senders tab fails the nightly run instead of silently logging nothing.
   - Each update rewrites the whole tab and carries every tick over to the sender's new row.
-- `src/NabilAlertParser.js` turns one Nabil alert body into a transaction, or `null` when the body isn't an alert. `OWN_WALLETS` in `Code.js` marks eSewa loads into the owner's own wallets as `TRANSFER`. Today `logTransactionsBetween` passes every message to this parser.
-- `src/TransactionSheet.js` owns the `Transactions` tab. On first use it creates the tab with headers. It reads the logged email IDs and appends rows.
-  - The column order lives in both `TRANSACTION_HEADERS` and `rowOf`, so change them together.
-  - The Email ID column is the only record of what has been logged. It is read by position, so new columns go to the right of it.
+- `src/RawEmailTab.js` owns the Raw emails tab: Date, Sender, Subject, Status, Email ID, Text.
+  - Status is `Parsed`, `Not recognised` (the sender has a parser, but it found no transaction) or `No parser yet`. Rows that aren't Parsed are the to-do list for parsers.
+  - Text keeps the first 49,000 characters of the plain body, because a cell holds 50,000. Parsers get exactly this text, on the first read and in `parseRaw()`.
+  - The Email ID column is the record of what has been read.
+- `src/NabilAlertParser.js` turns one Nabil alert body into a transaction, or `null` when the body isn't an alert. `OWN_WALLETS` in `Code.js` marks eSewa loads into the owner's own wallets as `TRANSFER`. A new parser has the same shape: `parse(text)` returns `{date, account, counterparty, direction, amount, type, balance, remarks}` or `null`.
+- `src/TransactionSheet.js` owns the year tabs (`2025`, `2026`, …), one `TransactionSheet` per tab. `appendToYearTabs` splits transactions by the year of their date, and a tab is created with headers on first use.
+  - `append` skips Email IDs already in the tab, then sorts the tab by date.
+  - The column order lives in both `TRANSACTION_HEADERS` and `transactionRowOf`, so change them together.
+  - The Email ID column is read by position, so new columns go to the right of it.
+- `src/SheetRows.js` holds `firstAppendRow`, which adds rows before an append that would pass the end of a tab (a new tab has 1,000), and `textsBelowHeader`.
 - `src/appsscript.json` sets the time zone to `Asia/Kathmandu`, and the trigger hour uses that zone. `atHour(1)` fires once a day at some point between 01:00 and 02:00.
 
 Apps Script gotchas:
 - All files in `src/` share one global scope. There is no `import` or `require`, and files call each other by bare name.
-- Never define the same top-level name in two files. A duplicate `const` or `class` throws when the project loads, and a duplicate `function` silently replaces the other one.
+- Never define the same top-level name in two files. A duplicate `const` or `class` throws when the project loads, and a duplicate `function` silently replaces the other one. Generic helper names such as `dateAt` or `amountFrom` are the likeliest to clash when a parser is added. This lists any duplicates: `grep -h -o -E "^(function|const|class|let|var) [A-Za-z_][A-Za-z0-9_]*" src/*.js | awk '{print $2}' | sort | uniq -d`.
 - Use another file's `const` or `class` only inside functions. At the top level, it depends on the order the files load in.
 - Each execution is capped at about 6 minutes.
 - Text from emails is untrusted. Write every string that comes from an email to a sheet through `plainText()` (`src/SheetText.js`). It stores values that start with `=`, `+`, `-` or `@` as text, so a crafted subject can't run as a formula such as `IMPORTDATA`.
@@ -61,16 +71,15 @@ Apps Script gotchas:
 
 ## Status (2026-11-13)
 
-Nabil alerts now go all the way from Gmail to the `Transactions` tab, and every run skips emails whose Gmail message ID is already logged. There are three runners:
-- `dailyRun()` covers 7 days.
-- `monthlyRun()` covers 31 days.
-- `firstTimeRun()` imports up to 10 years of history.
+Every run reads mail from the senders ticked in the Senders tab and copies each new email into the Raw emails tab. Each email goes to the parser for its sender's domain, and its transaction lands in that year's tab. The old `Transactions` tab is no longer written, and the year tabs are filled by running `firstTimeRun()`.
 
-`scanSenders()` is step 1 of the planned move away from a hard-coded sender list. The owner's decisions for the next steps:
-- A Raw emails tab holds a copy of every email from a ticked sender. Each row has the date, sender, subject, text, Email ID, and a status of Parsed or No parser yet.
-- A parse step routes each raw email to its sender's parser. Emails with no parser yet wait in Raw, and that list is the to-do list for writing new parsers.
-- Transactions go into one tab per year (`2024`, `2025`, …) instead of the single `Transactions` tab. The plan is to rebuild them by re-running the import rather than writing a migration.
+Only Nabil has a parser. The owner uses eSewa, Khalti, NIMB and Nabil. Parsers still to write, in this order:
+1. `esewa.com.np`
+2. `nimb.com.np`, plus `nibl.com.np`: NIBL merged into NIMB in 2023, so it is the same account
+3. `khalti.com`, whose ticked sender probably sends payment codes rather than receipts
 
-Until then, `TRANSACTION_SENDERS` and the Nabil parser drive the runners.
+Write each parser against real texts from the Raw emails tab. Two things to settle on the way:
+- Whether a sender writes dates in Bikram Sambat. A parser's `date` must be the Gregorian one.
+- Mark both sides of a move between the owner's own accounts as `TRANSFER`, as Nabil does for loads into the owner's eSewa wallets, so the move isn't counted as spending twice.
 
-The first version was deleted on 2026-09-02. You can read it at commit `b431658`. It used the same nine columns in the same order, so a `Transactions` tab it left behind still works with this code.
+The first version was deleted on 2026-09-02. You can read it at commit `b431658`. It used the same nine columns in the same order.
