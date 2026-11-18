@@ -5,6 +5,7 @@ const HISTORY_YEARS = 10;
 const DAILY_RUN_HOUR = 1;
 const MONTHLY_RUN_DAY = 1;
 const MONTHLY_RUN_HOUR = 3;
+const LOCK_WAIT_MS = 2 * 60 * 1000;
 const TRANSACTION_WORDS = ['debited', 'credited', 'transaction', 'txn', 'fund transfer', 'NPR', 'Rs', 'payment', 'receipt', 'wallet'];
 const OWN_WALLETS = ['9800000001', '9800000002'];
 
@@ -35,21 +36,26 @@ function firstTimeRun() {
 }
 
 function parseRaw() {
-  const spreadsheet = SpreadsheetApp.getActive();
-  const raw = new RawEmailTab(spreadsheet);
-  const waiting = raw.waitingEmails();
-  appendToYearTabs(spreadsheet, parseEmails(waiting));
-  raw.updateStatuses(waiting);
-  Logger.log(`Re-read ${waiting.length} waiting emails: ${statusCounts(waiting)}.`);
+  withScriptLock(() => {
+    const spreadsheet = SpreadsheetApp.getActive();
+    const raw = new RawEmailTab(spreadsheet);
+    const waiting = raw.waitingEmails();
+    appendToYearTabs(spreadsheet, parseEmails(waiting));
+    raw.updateStatuses(waiting);
+    Logger.log(`Re-read ${waiting.length} waiting emails: ${statusCounts(waiting)}.`);
+  });
 }
 
 function scanSenders() {
   const senders = new SenderTab(SpreadsheetApp.getActive());
   if (!hasHistoryProgress('scanSenders')) {
-    senders.clearCounts();
+    withScriptLock(() => senders.clearCounts());
   }
   const reader = GmailMessageReader.containingAnyOf(TRANSACTION_WORDS);
-  const finished = walkHistory('scanSenders', (start, end) => senders.record(reader.messagesBetween(start, end)));
+  const finished = walkHistory('scanSenders', (start, end) => {
+    const messages = reader.messagesBetween(start, end);
+    withScriptLock(() => senders.record(messages));
+  });
   if (finished) {
     Logger.log('Finished. %s senders are listed in the Senders tab.', senders.senderCount());
   }
@@ -61,16 +67,29 @@ function logLastDays(days) {
 }
 
 function logTransactionsBetween(start, end) {
-  const spreadsheet = SpreadsheetApp.getActive();
-  const raw = new RawEmailTab(spreadsheet);
-  const known = raw.emailIds();
-  const emails = GmailMessageReader.fromSenders(new SenderTab(spreadsheet).tickedSenders())
-    .messagesBetween(start, end)
-    .filter(message => !known.has(message.getId()))
-    .map(rawEmailOf);
-  appendToYearTabs(spreadsheet, parseEmails(emails));
-  raw.append(emails);
-  Logger.log(`${emails.length} new emails from ${start} to ${end}: ${statusCounts(emails)}.`);
+  withScriptLock(() => {
+    const spreadsheet = SpreadsheetApp.getActive();
+    const raw = new RawEmailTab(spreadsheet);
+    const known = raw.emailIds();
+    const emails = GmailMessageReader.fromSenders(new SenderTab(spreadsheet).tickedSenders())
+      .messagesBetween(start, end)
+      .filter(message => !known.has(message.getId()))
+      .map(rawEmailOf);
+    appendToYearTabs(spreadsheet, parseEmails(emails));
+    raw.append(emails);
+    Logger.log(`${emails.length} new emails from ${start} to ${end}: ${statusCounts(emails)}.`);
+  });
+}
+
+function withScriptLock(work) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(LOCK_WAIT_MS);
+  try {
+    work();
+  } finally {
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
 }
 
 function parseEmails(emails) {
