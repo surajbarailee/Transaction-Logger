@@ -107,10 +107,10 @@ The tab is called `Transactions`. `TransactionSheet` creates it with these heade
 | Account | Nabil | Which bank or wallet |
 | To / From | SAMPLE STORE PVT LTD | The merchant or wallet. When the remarks aren't recognised, the first 60 characters of them. |
 | Direction | OUT | `IN` or `OUT` |
-| Amount | 6,720.00 | Always positive. Direction says which way the money went. |
+| Amount | 1,250.00 | Always positive. Direction says which way the money went. |
 | Type | PAYMENT | `TRANSFER` for loads into your own eSewa wallets (`OWN_WALLETS`). Everything else is `PAYMENT`. |
-| Balance | 45,995.00 | The account balance after the transaction |
-| Remarks | MPAY FPQR,000000001Us4,SAMPLE STORE PVT LTD | The bank's raw text |
+| Balance | 45,000.00 | The account balance after the transaction |
+| Remarks | MPAY FPQR,000000000Ab1,SAMPLE STORE PVT LTD | The bank's raw text |
 | Email ID | 18c2f… | The Gmail message ID, stored as text. It is the record of what has been logged. |
 
 You can add your own columns, such as Category, but only to the right of Email ID. The code finds the Email ID column by its position. When the sort runs, your extra columns move with their rows.
@@ -153,7 +153,7 @@ To deploy and run it:
 
 ## History
 
-This is the second version. The first was a working Nabil-only logger, deleted on 2026-09-02 to start a cleaner rewrite. It used the same columns. Its files can still be read from git. For example, `git show b431658:src/NabilEmailExtractor.js` shows the alert format and sample emails.
+This is the second version. The first was a working Nabil-only logger, deleted on 2026-09-02 to start a cleaner rewrite. It used the same columns. Its files can still be read from git. For example, `git show b431658:src/NabilEmailExtractor.js` shows the alert format.
 
 | Date | Commit | Change |
 | --- | --- | --- |
