@@ -6,7 +6,14 @@ const DAILY_RUN_HOUR = 1;
 const MONTHLY_RUN_DAY = 1;
 const MONTHLY_RUN_HOUR = 3;
 const LOCK_WAIT_MS = 2 * 60 * 1000;
-const TRANSACTION_WORDS = ['debited', 'credited', 'transaction', 'txn', 'fund transfer', 'NPR', 'Rs', 'payment', 'receipt', 'wallet'];
+const TRANSACTION_SENDERS = [
+  'txn-alert@nabilbank.com',
+  'nabil-noreply@nabilbank.com',
+  'donotreply@esewa.com.np',
+  'donot_reply@nimb.com.np',
+  'info@nimb.com.np',
+  'info@nibl.com.np'
+];
 const OWN_WALLETS = ['9800000001', '9800000002'];
 
 function parsersByDomain() {
@@ -46,21 +53,6 @@ function parseRaw() {
   });
 }
 
-function scanSenders() {
-  const senders = new SenderTab(SpreadsheetApp.getActive());
-  if (!hasHistoryProgress('scanSenders')) {
-    withScriptLock(() => senders.clearCounts());
-  }
-  const reader = GmailMessageReader.containingAnyOf(TRANSACTION_WORDS);
-  const finished = walkHistory('scanSenders', (start, end) => {
-    const messages = reader.messagesBetween(start, end);
-    withScriptLock(() => senders.record(messages));
-  });
-  if (finished) {
-    Logger.log('Finished. %s senders are listed in the Senders tab.', senders.senderCount());
-  }
-}
-
 function logLastDays(days) {
   const end = new Date();
   logTransactionsBetween(new Date(end.getTime() - days * DAY_MS), end);
@@ -71,7 +63,7 @@ function logTransactionsBetween(start, end) {
     const spreadsheet = SpreadsheetApp.getActive();
     const raw = new RawEmailTab(spreadsheet);
     const known = raw.emailIds();
-    const emails = GmailMessageReader.fromSenders(new SenderTab(spreadsheet).tickedSenders())
+    const emails = GmailMessageReader.fromSenders(TRANSACTION_SENDERS)
       .messagesBetween(start, end)
       .filter(message => !known.has(message.getId()))
       .map(rawEmailOf);

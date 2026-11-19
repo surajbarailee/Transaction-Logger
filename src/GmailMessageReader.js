@@ -1,17 +1,11 @@
 const GMAIL_PAGE_SIZE = 100;
 const SEARCH_PADDING_MS = 24 * 60 * 60 * 1000;
-const WORD_SEARCH_EXCLUSIONS = '-in:spam -in:sent -in:chats';
 
 class GmailMessageReader {
   static fromSenders(senders) {
     const addresses = senders.map(sender => sender.trim().toLowerCase()).filter(sender => sender);
     const criteria = addresses.length === 0 ? '' : '{' + addresses.map(address => 'from:' + address).join(' ') + '}';
     return new GmailMessageReader(criteria, address => addresses.some(sender => address === sender || address.endsWith('@' + sender)));
-  }
-
-  static containingAnyOf(words) {
-    const criteria = '{' + words.map(word => '"' + word + '"').join(' ') + '} ' + WORD_SEARCH_EXCLUSIONS;
-    return new GmailMessageReader(criteria, () => true);
   }
 
   constructor(criteria, acceptsSender) {
@@ -66,11 +60,6 @@ function addressOf(from) {
 
 function domainOf(address) {
   return address.slice(address.lastIndexOf('@') + 1);
-}
-
-function displayNameOf(from) {
-  const named = /^\s*"?([^"<]*?)"?\s*</.exec(from);
-  return named ? named[1].trim() : '';
 }
 
 function withoutDuplicates(messages) {

@@ -21,10 +21,6 @@ function walkHistory(runnerName, visitRange) {
   return true;
 }
 
-function hasHistoryProgress(runnerName) {
-  return PropertiesService.getScriptProperties().getProperty(historyProgressKey(runnerName)) !== null;
-}
-
 function historyProgressKey(runnerName) {
   return runnerName + 'ReachedDate';
 }
