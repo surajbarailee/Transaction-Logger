@@ -1,12 +1,12 @@
 # Transaction Logger — Architecture
 
-As of 2026-11-13.
+As of 2026-11-19.
 
 ## Purpose
 
-Transaction Logger shows where your money goes. It logs your bank and wallet transactions in a Google Sheet, which you can download as Excel. Every night it reads your Gmail, keeps the emails from the senders you ticked, and adds one row per transaction to that year's tab.
+Transaction Logger shows where your money goes. It logs your bank and wallet transactions in a Google Sheet, which you can download as Excel. Every night it reads your Gmail, keeps the emails from the senders in `TRANSACTION_SENDERS`, and adds one row per transaction to that year's tab.
 
-Nabil alerts go all the way to the year tabs, including up to 10 years of history. eSewa, NIMB and Khalti emails are collected in the Raw emails tab, where they wait for their parsers.
+Nabil alerts go all the way to the year tabs, including up to 10 years of history. eSewa and NIMB emails are collected in the Raw emails tab, where they wait for their parsers.
 
 ## Overview
 
@@ -17,7 +17,7 @@ firstTimeRun()   by hand, until "Finished"           10 years, 30 days at a time
     │
     ▼
 logTransactionsBetween(start, end)   src/Code.js
-    │  senders ticked in the Senders tab
+    │  senders in TRANSACTION_SENDERS
     ▼
 GmailMessageReader  ◄── search ──►  Gmail
     │  messages, oldest first
@@ -50,9 +50,8 @@ The editor's Run button can't pass arguments, so every runner takes none. The fi
 | --- | --- | --- | --- |
 | `dailyRun()` | Trigger, every day 01:00–02:00 | Last 7 days | Normal logging. Up to six missed nights in a row fix themselves. |
 | `monthlyRun()` | Trigger, 1st of each month 03:00–04:00 | Last 31 days | Catches anything a longer outage made the daily runs miss |
-| `firstTimeRun()` | You, by hand | 10 years back, 30 days at a time | Imports your whole history, and the history of any sender you tick later |
+| `firstTimeRun()` | You, by hand | 10 years back, 30 days at a time | Imports your whole history, and the history of any sender you add later |
 | `parseRaw()` | You, by hand | Every Raw email that isn't Parsed | Applies a new or extended parser to saved emails that aren't Parsed yet, without reading Gmail |
-| `scanSenders()` | You, by hand | 10 years back, 30 days at a time | Lists who sends transaction-looking emails, so you can pick the real ones |
 
 Every runner skips emails already in the Raw emails tab, so any of them can be repeated without creating duplicates.
 
@@ -60,51 +59,40 @@ Runs also take turns. Each one holds the script lock while it writes to the shee
 
 `firstTimeRun()` stops after about 5 minutes, because Apps Script ends any run at about 6. Before it stops, it saves how far back it got.
 - **Log says "Reached …":** run it again and it carries on from that point.
-- **Log says "Finished":** it clears its progress. Running it again later re-reads the full 10 years and adds only emails that aren't in Raw yet, such as a newly ticked sender's.
+- **Log says "Finished":** it clears its progress. Running it again later re-reads the full 10 years and adds only emails that aren't in Raw yet, such as a newly added sender's.
 
-`scanSenders()` uses the same chunking through `walkHistory` in `src/HistoryWalk.js`.
+## Senders
 
-## Finding transaction senders
+Transactions are recognised by who sent the email. `TRANSACTION_SENDERS` in `src/Code.js` lists the senders every run reads:
 
-Transactions are recognised by who sent the email. `scanSenders()` finds candidate senders without opening every email in your mailbox:
+| Account | Sender | Notes |
+| --- | --- | --- |
+| Nabil | `txn-alert@nabilbank.com` | Current alerts |
+| Nabil | `nabil-noreply@nabilbank.com` | Older alerts |
+| eSewa | `donotreply@esewa.com.np` | |
+| NIMB | `donot_reply@nimb.com.np` | Current alerts |
+| NIMB | `info@nimb.com.np` | Older alerts |
+| NIMB | `info@nibl.com.np` | NIBL, before it merged into NIMB in 2023. Same account. |
 
-```text
-scanSenders()   by hand, until "Finished"
-    │
-    ▼
-GmailMessageReader.containingAnyOf(TRANSACTION_WORDS)  ◄── search ──►  Gmail
-    │  messages containing debited, credited, transaction, payment, NPR, …
-    ▼
-SenderTab  ──►  Senders tab: one row per sender, most emails first
-```
+Left out on purpose:
+- **Khalti** sends payment codes, not receipts.
+- **`sys-alert@nabilbank.com`** sends fixed deposit receipts. The savings debit already arrives as a Nabil alert.
+- **Standard Chartered** is an old account.
+- **Shops and subscriptions** would double-count, because the same purchase already shows up as a bank or wallet debit. Banks and wallets are where the money actually moves.
 
-1. Gmail does the word filtering on Google's side. Only matching emails are fetched, leaving out Spam, Sent and Chats.
-2. Each matching email is counted against its sender. The Senders tab shows these columns:
-   - Sender and Name
-   - Emails: how many matched
-   - Latest subject
-   - First seen and Last seen
-   - `Transactions?`: a checkbox
-3. You tick the senders that really send transaction alerts. Every run reads mail from the ticked senders only.
-4. Running it again starts a fresh scan. The counts are rebuilt and your ticks are kept.
-
-If you tick a sender later, run `firstTimeRun()` to pull in its history. Tick it when no import is part way: an import that's part way doesn't go back over the stretch it has already read.
-
-Some senders will show up that aren't banks:
-- **Datadog alerts** that mention "transactions". Leave them unticked.
-- **Shops and subscriptions** that send real receipts. Ticking these would double-count, because the same purchase already shows up as a bank or wallet debit. Tick banks and wallets, where the money actually moves.
+To add a sender, add its address to the list, push, and run `firstTimeRun()` to pull in its history. Add it when no import is part way: an import that's part way doesn't go back over the stretch it has already read.
 
 ## How one range is logged
 
-1. `logTransactionsBetween` takes the script lock and reads the ticked senders from the Senders tab. If none are ticked, the run fails, so a deleted or emptied Senders tab can't stop logging silently.
-2. `GmailMessageReader` runs one search that covers every ticked sender, padded by a day on each side:
+1. `logTransactionsBetween` takes the script lock.
+2. `GmailMessageReader` runs one search that covers every sender in `TRANSACTION_SENDERS`, padded by a day on each side:
    - The query is `in:anywhere {from:txn-alert@nabilbank.com from:donotreply@esewa.com.np …} after:<start − 1 day> before:<end + 1 day>`.
    - Times are in Unix seconds.
    - `in:anywhere` includes Spam and Trash.
 3. It asks for 100 threads at a time and starts each page after the threads already returned, because Gmail can return a short page. It stops when a page comes back empty, then expands each thread into its messages.
 4. It keeps a message only if both of these hold:
    - its own date is inside the range
-   - its From address is a ticked sender
+   - its From address is on the list
 
    Search matches whole threads, so this step removes messages from other people or from outside the range.
 5. It drops duplicate message IDs and sorts the rest oldest first.
@@ -137,7 +125,7 @@ The old `Transactions` tab is no longer written. Once the year tabs hold everyth
 
 ### Raw emails
 
-A copy of every email from a ticked sender, one row each.
+A copy of every email from a listed sender, one row each.
 
 | Column | Example | Notes |
 | --- | --- | --- |
@@ -174,11 +162,10 @@ The code runs as a Google Apps Script project bound to the Google Sheet, so ther
 To deploy and run it:
 
 1. Run `npm run push` to upload `src/`. If `appsscript.json` changed, use `npx clasp push -f` instead, because a plain push waits for a confirmation.
-2. In the script editor (`npm run open`), run `installTriggers()` once and click Allow. The triggers can't ask for permissions themselves. It removes every old trigger, including `run` and the first version's `sync`, then creates the daily and monthly ones. Until you tick senders in the next step, the nightly run fails with "No sender is ticked".
-3. Run `scanSenders()` until the log says "Finished", then tick the real senders in the Senders tab. Don't tick while a scan is running: each chunk rewrites the tab, so a tick made mid-run can be lost.
-4. Run `firstTimeRun()`. Repeat it until the log says "Finished".
-5. When a parser is added or learns a new format, push, then run `parseRaw()`. It skips rows already Parsed. To redo one, delete its year-tab row and set its Raw status to `Not recognised` first.
-6. Check runs and their `Logger.log` output under Executions. `clasp run` and `clasp logs` need a linked Google Cloud project, and none is set up.
+2. In the script editor (`npm run open`), run `installTriggers()` once and click Allow. The triggers can't ask for permissions themselves. It removes every old trigger, including `run` and the first version's `sync`, then creates the daily and monthly ones.
+3. Run `firstTimeRun()`. Repeat it until the log says "Finished".
+4. When a parser is added or learns a new format, push, then run `parseRaw()`. It skips rows already Parsed. To redo one, delete its year-tab row and set its Raw status to `Not recognised` first.
+5. Check runs and their `Logger.log` output under Executions. `clasp run` and `clasp logs` need a linked Google Cloud project, and none is set up.
 
 ## Decisions
 
@@ -188,10 +175,9 @@ To deploy and run it:
 | Monthly runs | A 31-day run on the 1st of each month | Done |
 | History import | `firstTimeRun()` goes back 10 years in 30-day chunks and resumes after the time limit | Done |
 | Sheet columns | The nine in the year tabs, in that order | Done |
-| Finding senders | Search for transaction words, group the matches by sender, and you tick the real ones | Done (`scanSenders`) |
-| Sender list | The ticks in the Senders tab. They replaced the hard-coded `TRANSACTION_SENDERS`. | Done |
-| Raw emails | A Raw emails tab with a copy of every email from a ticked sender, and its status | Done |
-| Parsing | One parser per sender domain, chosen in `parsersByDomain()`. Nabil has one; eSewa, NIMB and Khalti are next. | In progress |
+| Sender list | `TRANSACTION_SENDERS` in `src/Code.js`. It replaced the ticks in the Senders tab, which `scanSenders()` filled. Both were removed, because the senders are known. | Done |
+| Raw emails | A Raw emails tab with a copy of every email from a listed sender, and its status | Done |
+| Parsing | One parser per sender domain, chosen in `parsersByDomain()`. Nabil has one; eSewa and NIMB are next. | In progress |
 | Year tabs | One tab per year (`2024`, `2025`, …) instead of `Transactions`, filled by re-running the import | Done |
 | Run time | 01:00–02:00 (`DAILY_RUN_HOUR = 1`). Set it to `0` for about midnight. | Open |
 | Runs at once | Runs take turns through the script lock | Done |

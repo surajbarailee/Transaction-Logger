@@ -23,29 +23,24 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
 ## Architecture
 
 - `src/Code.js` holds the config constants and the entry points. The editor's Run button can't pass arguments, so every entry point takes none.
+  - `TRANSACTION_SENDERS` lists the sender addresses every run reads. To add a sender, add a line, push, and run `firstTimeRun()` to pull in its history.
   - `parsersByDomain()` maps a sender's email domain to its parser. Only `nabilbank.com` has one so far. Adding a parser means a new file plus one line here.
-  - `logTransactionsBetween(start, end)` reads the mail in that range from the senders ticked in the Senders tab, and skips every email whose ID is already in the Raw emails tab. It parses the rest, appends their transactions to the year tabs, then copies each email into Raw with its status. Re-running any range is safe.
+  - `logTransactionsBetween(start, end)` reads the mail in that range from `TRANSACTION_SENDERS`, and skips every email whose ID is already in the Raw emails tab. It parses the rest, appends their transactions to the year tabs, then copies each email into Raw with its status. Re-running any range is safe.
     - A parser that throws, or returns a `date` that isn't a valid Date, marks only that email `Not recognised` and logs why. The rest of the run carries on.
-  - `withScriptLock(work)` makes runs take turns. `logTransactionsBetween`, `parseRaw` and each write of `scanSenders` hold the script lock, so a trigger and a hand-run can't interleave. A run that waits longer than `LOCK_WAIT_MS` (2 minutes) fails, and the next one catches up.
+  - `withScriptLock(work)` makes runs take turns. `logTransactionsBetween` and `parseRaw` hold the script lock, so a trigger and a hand-run can't interleave. A run that waits longer than `LOCK_WAIT_MS` (2 minutes) fails, and the next one catches up.
   - `dailyRun()` covers the last 7 days. Its trigger fires daily at `DAILY_RUN_HOUR`.
   - `monthlyRun()` covers the last 31 days. Its trigger fires on day `MONTHLY_RUN_DAY` at `MONTHLY_RUN_HOUR`.
-  - `firstTimeRun()` is run by hand. It reads 10 years of history through `walkHistory`. Once a walk has finished, running it again with a new sender ticked pulls in that sender's history. A sender ticked while a walk is part way misses the stretch already walked.
+  - `firstTimeRun()` is run by hand. It reads 10 years of history through `walkHistory`. Once a walk has finished, running it again after adding a sender pulls in that sender's history. A sender added while a walk is part way misses the stretch already walked.
   - `parseRaw()` is run by hand after a parser is added, or extended to recognise emails it missed. It re-parses every Raw email that isn't Parsed, from the saved text, without reading Gmail. Parsed rows are never re-parsed: to redo one, delete its year-tab row and set its Raw status to `Not recognised`.
-  - `scanSenders()` is run by hand. It searches the last 10 years of Gmail for any of `TRANSACTION_WORDS` and records, for each sender, how many matching emails it sent, in the Senders tab. A fresh scan resets the counts and keeps the ticks.
   - `installTriggers()` is run by hand. It deletes every trigger in the project, then creates the daily and monthly ones.
-- `src/HistoryWalk.js` holds `walkHistory(runnerName, visitRange)`, used by both `firstTimeRun` and `scanSenders`.
+- `src/HistoryWalk.js` holds `walkHistory(runnerName, visitRange)`, used by `firstTimeRun`.
   - It walks back `HISTORY_YEARS` in 30-day chunks.
   - It stops after about 5 minutes and saves how far it got in the Script Property `<runnerName>ReachedDate`.
   - Run the same runner again until the log says `Finished`. The property is cleared then.
-- `src/GmailMessageReader.js` works only with Gmail and knows nothing about banks or the sheet. Build it with one of two factories:
-  - `GmailMessageReader.fromSenders(senders)` reads mail from specific senders. Each entry is either a full address or a bare domain. An empty list never searches Gmail.
-  - `GmailMessageReader.containingAnyOf(words)` reads mail containing any of the words, leaving out Spam, Sent and Chats.
+- `src/GmailMessageReader.js` works only with Gmail and knows nothing about banks or the sheet.
+  - `GmailMessageReader.fromSenders(senders)` builds a reader for specific senders. Each entry is either a full address or a bare domain. An empty list never searches Gmail.
   - `messagesBetween(start, end)` makes one `in:anywhere` search, padded by a day on each side, and pages until a page comes back empty. Each page starts after the threads already returned, because Gmail can return a short page; stepping by the page size skips mail.
   - Search returns whole threads, so it keeps only the messages whose own date is in the window and whose sender matches. It then drops duplicate IDs and sorts the rest oldest first.
-- `src/SenderTab.js` owns the Senders tab.
-  - Columns: Sender, Name, Emails, Latest subject, First seen, Last seen, and a `Transactions?` checkbox.
-  - Rows are sorted by email count. The owner ticks the real transaction senders, and `tickedSenders()` is the sender list every run reads. It throws when nothing is ticked, so a deleted or emptied Senders tab fails the nightly run instead of silently logging nothing.
-  - Each update rewrites the whole tab and carries every tick over to the sender's new row.
 - `src/RawEmailTab.js` owns the Raw emails tab: Date, Sender, Subject, Status, Email ID, Text.
   - Status is `Parsed`, `Not recognised` (the sender has a parser, but it found no transaction) or `No parser yet`. Rows that aren't Parsed are the to-do list for parsers.
   - Text keeps the first 49,000 characters of the plain body, because a cell holds 50,000. Parsers get exactly this text, on the first read and in `parseRaw()`.
@@ -71,12 +66,19 @@ Apps Script gotchas:
 
 ## Status (2026-11-13)
 
-Every run reads mail from the senders ticked in the Senders tab and copies each new email into the Raw emails tab. Each email goes to the parser for its sender's domain, and its transaction lands in that year's tab. The old `Transactions` tab is no longer written, and the year tabs are filled by running `firstTimeRun()`.
+Every run reads mail from the senders in `TRANSACTION_SENDERS` and copies each new email into the Raw emails tab. Each email goes to the parser for its sender's domain, and its transaction lands in that year's tab. The old `Transactions` tab is no longer written, and the year tabs are filled by running `firstTimeRun()`.
 
 Only Nabil has a parser. The owner uses eSewa, Khalti, NIMB and Nabil. Parsers still to write, in this order:
 1. `esewa.com.np`
 2. `nimb.com.np`, plus `nibl.com.np`: NIBL merged into NIMB in 2023, so it is the same account
-3. `khalti.com`, whose ticked sender probably sends payment codes rather than receipts
+
+Left out of `TRANSACTION_SENDERS` on purpose:
+- Khalti, which sends payment codes, not receipts.
+- `sys-alert@nabilbank.com`, which sends fixed deposit receipts. The savings debit already arrives as a Nabil alert.
+- Standard Chartered, an old account.
+- Shops and subscriptions. The same purchase already shows up as a bank or wallet debit, so they would count it twice.
+
+The Senders tab and `scanSenders()` were removed on 2026-11-19, because the senders are known. The tab can be deleted from the sheet.
 
 Write each parser against real texts from the Raw emails tab. Two things to settle on the way:
 - Whether a sender writes dates in Bikram Sambat. A parser's `date` must be the Gregorian one.
