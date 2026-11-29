@@ -98,4 +98,4 @@ The Senders tab and `scanSenders()` were removed on 2026-11-19, because the send
 
 Change a parser against real texts from the Raw emails tab, then push and run `reparseYearTabs()` so existing rows pick up the change. The Raw tab can be read without downloading it, through the sheet's `gviz/tq?tqx=out:html` query URL.
 
-The first version was deleted on 2026-09-02. You can read it at commit `b431658`. It used the same nine columns in the same order.
+The first version was deleted on 2026-09-02. You can read it at commit `9ab6af9`. It used the same nine columns in the same order.

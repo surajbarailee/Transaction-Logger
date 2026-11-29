@@ -202,18 +202,18 @@ To deploy and run it:
 
 ## History
 
-This is the second version. The first was a working Nabil-only logger, deleted on 2026-09-02 to start a cleaner rewrite. It used the same columns. Its files can still be read from git. For example, `git show b431658:src/NabilEmailExtractor.js` shows the alert format.
+This is the second version. The first was a working Nabil-only logger, deleted on 2026-09-02 to start a cleaner rewrite. It used the same columns. Its files can still be read from git. For example, `git show 9ab6af9:src/NabilEmailExtractor.js` shows the alert format.
 
 | Date | Commit | Change |
 | --- | --- | --- |
-| 2026-11-13 | `0d1d26d`…`0c0a8a8` | Added the Raw emails tab, year tabs, parser routing by sender domain, and `parseRaw`. The ticked senders replace `TRANSACTION_SENDERS`. After a review: runs take turns through a script lock, Gmail pages start after the threads already returned, a parser error marks only its own email, and a run with no ticked sender fails. |
-| 2026-11-13 | `ea8caa8`, `2d9445d` | Added `scanSenders` and the Senders tab. Email text now goes into the sheet as plain text. |
-| 2026-11-13 | `8e961ce`…`ded3eb1` | Replaced `run()` with `dailyRun`, `monthlyRun` and `firstTimeRun` around `logTransactionsBetween` |
-| 2026-11-13 | `5c446f2`…`10e881b` | Added the parser, the sheet writer, and the 7-day window that skips logged emails |
-| 2026-11-07 | `139c028`, `0c96fc7` | Added the architecture doc and CLAUDE.md |
-| 2026-11-07 | `2c36b1d` | Added `GmailMessageReader`. `run()` now reads the last 24 hours of alerts. |
-| 2026-09-02 | `b797848` | Added the daily trigger and a stub `run()` |
-| 2026-09-02 | `d72cf06` | Renamed the project from nabil-txn-logger to transaction-logger |
-| 2026-09-02 | `566f6e1`, `895d643` | Deleted the first version's code, README and CLAUDE.md |
-| 2026-08-25 | `b431658` | First version complete: Nabil parser, `Transactions` tab, dedupe on message ID, backfill, audit |
-| 2026-08-25 | `7395b92` | First version started |
+| 2026-11-13 | `fd73674`…`21ac1ca` | Added the Raw emails tab, year tabs, parser routing by sender domain, and `parseRaw`. The ticked senders replace `TRANSACTION_SENDERS`. After a review: runs take turns through a script lock, Gmail pages start after the threads already returned, a parser error marks only its own email, and a run with no ticked sender fails. |
+| 2026-11-13 | `d3b8d9c`, `825a144` | Added `scanSenders` and the Senders tab. Email text now goes into the sheet as plain text. |
+| 2026-11-13 | `62b1946`…`76415b1` | Replaced `run()` with `dailyRun`, `monthlyRun` and `firstTimeRun` around `logTransactionsBetween` |
+| 2026-11-13 | `e283b92`…`929cbde` | Added the parser, the sheet writer, and the 7-day window that skips logged emails |
+| 2026-11-07 | `095c723`, `f55593f` | Added the architecture doc and CLAUDE.md |
+| 2026-11-07 | `8dc35fe` | Added `GmailMessageReader`. `run()` now reads the last 24 hours of alerts. |
+| 2026-09-02 | `ebf0a64` | Added the daily trigger and a stub `run()` |
+| 2026-09-02 | `82f02f6` | Renamed the project from nabil-txn-logger to transaction-logger |
+| 2026-09-02 | `f7849f7`, `00d1043` | Deleted the first version's code, README and CLAUDE.md |
+| 2026-08-25 | `9ab6af9` | First version complete: Nabil parser, `Transactions` tab, dedupe on message ID, backfill, audit |
+| 2026-08-25 | `cb86aea` | First version started |
