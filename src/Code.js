@@ -42,6 +42,7 @@ function monthlyRun() {
 
 function firstTimeRun() {
   if (walkHistory('firstTimeRun', logTransactionsBetween)) {
+    withScriptLock(() => writeSpendingSummary(SpreadsheetApp.getActive()));
     Logger.log('Finished. Every email since %s has been read.', yearsAgo(HISTORY_YEARS));
   }
 }
@@ -53,6 +54,7 @@ function parseRaw() {
     const waiting = raw.waitingEmails();
     appendToYearTabs(spreadsheet, parseEmails(waiting));
     raw.updateStatuses(waiting);
+    writeSpendingSummary(spreadsheet);
     Logger.log(`Re-read ${waiting.length} waiting emails: ${statusCounts(waiting)}.`);
   });
 }
@@ -72,6 +74,7 @@ function reparseYearTabs() {
       });
       Logger.log(`${year}: refreshed ${refreshed} rows from their saved emails.`);
     });
+    writeSpendingSummary(spreadsheet);
   });
 }
 
@@ -82,6 +85,7 @@ function yearTabsOf(spreadsheet) {
 function logLastDays(days) {
   const end = new Date();
   logTransactionsBetween(new Date(end.getTime() - days * DAY_MS), end);
+  withScriptLock(() => writeSpendingSummary(SpreadsheetApp.getActive()));
 }
 
 function logTransactionsBetween(start, end) {
