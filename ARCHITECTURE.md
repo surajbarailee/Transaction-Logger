@@ -31,10 +31,10 @@ parser for the sender's domain       parsersByDomain() in src/Code.js
 Spending (OUT), Income (IN)          Raw emails tab
 ```
 
-`parseRaw()` takes a shortcut through the same parsers:
+`reparseSavedEmails()` takes a shortcut through the same parsers:
 
 ```text
-parseRaw()   by hand, after a parser is added or learns a new format
+reparseSavedEmails()   by hand, after a parser is added or learns a new format
     │  every Raw email, with its saved text
     ▼
 parser for the sender's domain  ──►  Spending or Income, skipping rows already there,
@@ -61,7 +61,7 @@ The editor's Run button can't pass arguments, so every runner takes none. The fi
 | `dailyRun()` | Trigger, every day 01:00–02:00 | Last 7 days | Normal logging. Up to six missed nights in a row fix themselves. |
 | `monthlyRun()` | Trigger, 1st of each month 03:00–04:00 | Last 31 days | Catches anything a longer outage made the daily runs miss |
 | `firstTimeRun()` | You, by hand | 10 years back, 30 days at a time | Imports your whole history, and the history of any sender you add later |
-| `parseRaw()` | You, by hand | Every Raw email | Applies a new or extended parser to the saved emails without reading Gmail, and adds any transaction the tabs are missing |
+| `reparseSavedEmails()` | You, by hand | Every Raw email | Applies a new or extended parser to the saved emails without reading Gmail, and adds any transaction the tabs are missing |
 | `reparseTabs()` | You, by hand | Every row in Spending and Income | Relabels existing rows after a parser change. It overwrites the seven columns of each row whose email still parses, and never adds or removes rows. |
 
 The runners that read Gmail skip emails already in the Raw emails tab, and a tab never takes the same Email ID twice, so any runner can be repeated without creating duplicates.
@@ -138,7 +138,7 @@ The year tabs (`2024`, `2025`, …) and the older `Transactions` tab are no long
 
 ### Monthly spending
 
-The first tab. The script rebuilds it from the Spending tab after every daily and monthly run, `parseRaw()`, `reparseTabs()` and a finished import, so don't edit it by hand.
+The first tab. The script rebuilds it from the Spending tab after every daily and monthly run, `reparseSavedEmails()`, `reparseTabs()` and a finished import, so don't edit it by hand.
 
 | Column | Example | Notes |
 | --- | --- | --- |
@@ -191,7 +191,7 @@ To deploy and run it:
 2. Run `npm run push` to upload `src/`. If `appsscript.json` changed, use `npx clasp push -f` instead, because a plain push waits for a confirmation.
 3. In the script editor (`npm run open`), run `installTriggers()` once and click Allow. The triggers can't ask for permissions themselves. It removes every old trigger, including `run` and the first version's `sync`, then creates the daily and monthly ones.
 4. Run `firstTimeRun()`. Repeat it until the log says "Finished".
-5. When a parser is added or learns a new format, push, then run `parseRaw()`. It skips transactions already in a tab. When a parser changes how it labels transactions, push, then run `reparseTabs()` to relabel the rows already in Spending and Income.
+5. When a parser is added or learns a new format, push, then run `reparseSavedEmails()`. It skips transactions already in a tab. When a parser changes how it labels transactions, push, then run `reparseTabs()` to relabel the rows already in Spending and Income.
 6. Check runs and their `Logger.log` output under Executions. `clasp run` and `clasp logs` need a linked Google Cloud project, and none is set up.
 
 ## Decisions
@@ -210,7 +210,7 @@ To deploy and run it:
 | Relabelling | `reparseTabs()` overwrites rows in place from their saved emails, instead of deleting and re-adding them | Done |
 | Look | Header, banding and colour rules applied by `format()` on every run that adds rows | Done |
 | Monthly spending | A `Monthly spending` tab rebuilt by the script, instead of formulas that would need a new range every year. Loans count as spending. | Done |
-| Tabs | Spending and Income, each covering every year, newest first. They replaced the year tabs (`2024`, `2025`, …), which mixed money in and out. A Spending and Income pair per year would double the tabs, and a separate income spreadsheet would add a second file to link up. Filled from the saved emails by one `parseRaw()`. | Done |
+| Tabs | Spending and Income, each covering every year, newest first. They replaced the year tabs (`2024`, `2025`, …), which mixed money in and out. A Spending and Income pair per year would double the tabs, and a separate income spreadsheet would add a second file to link up. Filled from the saved emails by one `reparseSavedEmails()`. | Done |
 | Run time | 01:00–02:00 (`DAILY_RUN_HOUR = 1`). Set it to `0` for about midnight. | Open |
 | Runs at once | Runs take turns through the script lock | Done |
 | Spam | Read. `in:anywhere` includes Spam and Trash, so a real alert that Gmail misfiled is still logged. So is a forged alert that landed in Spam. Adding `-in:spam` would trade the first for the second. | Open |
@@ -221,7 +221,7 @@ This is the second version. The first was a working Nabil-only logger, deleted o
 
 | Date | Commit | Change |
 | --- | --- | --- |
-| 2026-11-13 | `fd73674`…`21ac1ca` | Added the Raw emails tab, year tabs, parser routing by sender domain, and `parseRaw`. The ticked senders replace `TRANSACTION_SENDERS`. After a review: runs take turns through a script lock, Gmail pages start after the threads already returned, a parser error marks only its own email, and a run with no ticked sender fails. |
+| 2026-11-13 | `fd73674`…`21ac1ca` | Added the Raw emails tab, year tabs, parser routing by sender domain, and `parseRaw` (now `reparseSavedEmails`). The ticked senders replace `TRANSACTION_SENDERS`. After a review: runs take turns through a script lock, Gmail pages start after the threads already returned, a parser error marks only its own email, and a run with no ticked sender fails. |
 | 2026-11-13 | `d3b8d9c`, `825a144` | Added `scanSenders` and the Senders tab. Email text now goes into the sheet as plain text. |
 | 2026-11-13 | `62b1946`…`76415b1` | Replaced `run()` with `dailyRun`, `monthlyRun` and `firstTimeRun` around `logTransactionsBetween` |
 | 2026-11-13 | `e283b92`…`929cbde` | Added the parser, the sheet writer, and the 7-day window that skips logged emails |

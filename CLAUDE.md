@@ -28,11 +28,11 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   - `parsersByDomain()` maps a sender's email domain to its parser: Nabil, eSewa, and NIMB for both `nimb.com.np` and `nibl.com.np`. Every parser gets one `Owner`. Adding a parser means a new file plus one line here.
   - `logTransactionsBetween(start, end)` reads the mail in that range from `TRANSACTION_SENDERS`, and skips every email whose ID is already in the Raw emails tab. It parses the rest, appends their transactions to the Spending and Income tabs, then copies each email into Raw with its status. Re-running any range is safe.
     - A parser that throws, or returns a `date` that isn't a valid Date, marks only that email `Not recognised` and logs why. The rest of the run carries on.
-  - `withScriptLock(work)` makes runs take turns. `logTransactionsBetween` and `parseRaw` hold the script lock, so a trigger and a hand-run can't interleave. A run that waits longer than `LOCK_WAIT_MS` (2 minutes) fails, and the next one catches up.
+  - `withScriptLock(work)` makes runs take turns. `logTransactionsBetween` and `reparseSavedEmails` hold the script lock, so a trigger and a hand-run can't interleave. A run that waits longer than `LOCK_WAIT_MS` (2 minutes) fails, and the next one catches up.
   - `dailyRun()` covers the last 7 days. Its trigger fires daily at `DAILY_RUN_HOUR`.
   - `monthlyRun()` covers the last 31 days. Its trigger fires on day `MONTHLY_RUN_DAY` at `MONTHLY_RUN_HOUR`.
   - `firstTimeRun()` is run by hand. It reads 10 years of history through `walkHistory`. Once a walk has finished, running it again after adding a sender pulls in that sender's history. A sender added while a walk is part way misses the stretch already walked.
-  - `parseRaw()` is run by hand after a parser is added, or extended to recognise emails it missed. It re-parses every Raw email from the saved text, without reading Gmail, and adds any transaction its tab is missing. Running it again adds nothing.
+  - `reparseSavedEmails()` is run by hand after a parser is added, or extended to recognise emails it missed. It re-parses every Raw email from the saved text, without reading Gmail, and adds any transaction its tab is missing. Running it again adds nothing.
   - `reparseTabs()` is run by hand after a parser changes how it labels transactions. It re-parses every row in Spending and Income from its saved Raw text and overwrites that row's seven columns in place, then sorts and formats the tab. It never adds or removes rows. A row whose email no longer parses, or parses into the other direction, keeps its values. Columns to the right of Email ID are untouched. Running it again is safe.
   - `installTriggers()` is run by hand. It deletes every trigger in the project, then creates the daily and monthly ones.
 - `src/HistoryWalk.js` holds `walkHistory(runnerName, visitRange)`, used by `firstTimeRun`.
@@ -45,7 +45,7 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   - Search returns whole threads, so it keeps only the messages whose own date is in the window and whose sender matches. It then drops duplicate IDs and sorts the rest oldest first.
 - `src/RawEmailTab.js` owns the Raw emails tab: Date, Sender, Subject, Status, Email ID, Text.
   - Status is `Parsed`, `Not recognised` (the sender has a parser, but it found no transaction) or `No parser yet`. Rows that aren't Parsed are the to-do list for parsers.
-  - Text keeps the first 49,000 characters of the plain body, because a cell holds 50,000. Parsers get exactly this text, on the first read and in `parseRaw()`.
+  - Text keeps the first 49,000 characters of the plain body, because a cell holds 50,000. Parsers get exactly this text, on the first read and in `reparseSavedEmails()`.
   - The Email ID column is the record of what has been read.
 - Every parser has the same shape: `parse(text, receivedAt)` returns `{date, account, counterparty, direction, amount, type, remarks}` or `null`. `receivedAt` is the email's own date, for formats that carry none. Each parser collapses whitespace first, so line breaks in the saved text don't matter.
   - `type` is `TRANSFER` for a move between the owner's own accounts and `PAYMENT` for everything else, in or out. `direction` says which way the money went and picks the tab: `OUT` goes to Spending, `IN` to Income.
@@ -69,7 +69,7 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   - `refresh(transactionOf)` backs `reparseTabs()`. Rows it leaves as they are go back through `plainText()`, so a remark that starts with `=` can't turn into a formula.
   - The column order lives in the tab headers, the `*_COLUMN` constants, `TRANSACTION_COLUMN_WIDTHS`, `transactionRowOf` and `transactions()`, so change them together.
   - The Email ID column is read by position, so new columns go to the right of it.
-- `src/SpendingSummary.js` owns the `Monthly spending` tab, the first tab in the sheet. `writeSpendingSummary` rebuilds it from the Spending tab after the daily and monthly runs, `parseRaw()`, `reparseTabs()`, and a finished `firstTimeRun()`.
+- `src/SpendingSummary.js` owns the `Monthly spending` tab, the first tab in the sheet. `writeSpendingSummary` rebuilds it from the Spending tab after the daily and monthly runs, `reparseSavedEmails()`, `reparseTabs()`, and a finished `firstTimeRun()`.
   - Spending is every row in the Spending tab whose type is `PAYMENT`, so transfers between the owner's accounts are left out. Cash withdrawals, fees, Khalti loads, and money sent or lent to people count.
   - One row per month, newest first, with a column per account in `SUMMARY_ACCOUNTS`, an NPR total, and `NIMB USD` in its own column, because dollars can't be added to rupees. An account missing from `SUMMARY_ACCOUNTS` is left out.
   - `spendingRows(transactions)` is the pure part: rows of transactions in, summary rows out.
@@ -90,7 +90,7 @@ Apps Script gotchas:
 
 ## Status (2026-11-29)
 
-Every run reads mail from the senders in `TRANSACTION_SENDERS` and copies each new email into the Raw emails tab. Each email goes to the parser for its sender's domain, and its transaction lands in the Spending tab (money out) or the Income tab (money in). On 2026-11-29 these two tabs replaced the year tabs, which mixed both directions across nine columns. One `parseRaw()` fills them from the saved emails. The year tabs and the older `Transactions` tab are no longer written and can be deleted from the sheet.
+Every run reads mail from the senders in `TRANSACTION_SENDERS` and copies each new email into the Raw emails tab. Each email goes to the parser for its sender's domain, and its transaction lands in the Spending tab (money out) or the Income tab (money in). On 2026-11-29 these two tabs replaced the year tabs, which mixed both directions across nine columns. One `reparseSavedEmails()` fills them from the saved emails. The year tabs and the older `Transactions` tab are no longer written and can be deleted from the sheet.
 
 Nabil, eSewa and NIMB (with NIBL) all have parsers. On 2026-11-29 the history import read 4,000 emails back to 2016: 3,961 are Parsed, and the 39 `Not recognised` are promotions, one-time codes, card notices and a partial refund notice with no refund amount. All three senders write Gregorian dates. The owner uses eSewa, Khalti, NIMB and Nabil, and Khalti has no parser on purpose.
 
