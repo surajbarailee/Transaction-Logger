@@ -19,20 +19,21 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   1. Run `npm install` and `npx clasp login`.
   2. Turn on the Apps Script API at https://script.google.com/home/usersettings.
   3. Create the gitignored `.clasp.json`: `{ "scriptId": "<id>", "rootDir": "src" }`.
-  4. Create the gitignored `src/Env.js`: `const OWN_WALLETS = ['<wallet>', '<wallet>'];`. Copy the values from `Env.gs` in the script editor. A push without this file deletes it from Apps Script, and every run then fails.
+  4. Create the gitignored `src/Env.js` with three constants: `OWN_WALLETS` (eSewa wallet numbers), `OWN_ACCOUNTS` (bank account numbers) and `OWN_NAME`. Copy it from `Env.gs` in the script editor. A push without this file deletes it from Apps Script, and every run then fails.
 
 ## Architecture
 
 - `src/Code.js` holds the config constants and the entry points. The editor's Run button can't pass arguments, so every entry point takes none.
   - `TRANSACTION_SENDERS` lists the sender addresses every run reads. To add a sender, add a line, push, and run `firstTimeRun()` to pull in its history.
-  - `parsersByDomain()` maps a sender's email domain to its parser. `nabilbank.com` and `esewa.com.np` have one so far. Adding a parser means a new file plus one line here.
+  - `parsersByDomain()` maps a sender's email domain to its parser: Nabil, eSewa, and NIMB for both `nimb.com.np` and `nibl.com.np`. Every parser gets one `Owner`. Adding a parser means a new file plus one line here.
   - `logTransactionsBetween(start, end)` reads the mail in that range from `TRANSACTION_SENDERS`, and skips every email whose ID is already in the Raw emails tab. It parses the rest, appends their transactions to the year tabs, then copies each email into Raw with its status. Re-running any range is safe.
     - A parser that throws, or returns a `date` that isn't a valid Date, marks only that email `Not recognised` and logs why. The rest of the run carries on.
   - `withScriptLock(work)` makes runs take turns. `logTransactionsBetween` and `parseRaw` hold the script lock, so a trigger and a hand-run can't interleave. A run that waits longer than `LOCK_WAIT_MS` (2 minutes) fails, and the next one catches up.
   - `dailyRun()` covers the last 7 days. Its trigger fires daily at `DAILY_RUN_HOUR`.
   - `monthlyRun()` covers the last 31 days. Its trigger fires on day `MONTHLY_RUN_DAY` at `MONTHLY_RUN_HOUR`.
   - `firstTimeRun()` is run by hand. It reads 10 years of history through `walkHistory`. Once a walk has finished, running it again after adding a sender pulls in that sender's history. A sender added while a walk is part way misses the stretch already walked.
-  - `parseRaw()` is run by hand after a parser is added, or extended to recognise emails it missed. It re-parses every Raw email that isn't Parsed, from the saved text, without reading Gmail. Parsed rows are never re-parsed: to redo one, delete its year-tab row and set its Raw status to `Not recognised`.
+  - `parseRaw()` is run by hand after a parser is added, or extended to recognise emails it missed. It re-parses every Raw email that isn't Parsed, from the saved text, without reading Gmail. It skips Parsed rows.
+  - `reparseYearTabs()` is run by hand after a parser changes how it labels transactions. It re-parses every year-tab row from its saved Raw text and overwrites that row's nine columns in place, then sorts and formats the tab. It never adds or removes rows. A row whose email no longer parses, or parses into another year, keeps its values. Columns to the right of Email ID are untouched. Running it again is safe.
   - `installTriggers()` is run by hand. It deletes every trigger in the project, then creates the daily and monthly ones.
 - `src/HistoryWalk.js` holds `walkHistory(runnerName, visitRange)`, used by `firstTimeRun`.
   - It walks back `HISTORY_YEARS` in 30-day chunks.
@@ -46,13 +47,24 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   - Status is `Parsed`, `Not recognised` (the sender has a parser, but it found no transaction) or `No parser yet`. Rows that aren't Parsed are the to-do list for parsers.
   - Text keeps the first 49,000 characters of the plain body, because a cell holds 50,000. Parsers get exactly this text, on the first read and in `parseRaw()`.
   - The Email ID column is the record of what has been read.
-- `src/NabilAlertParser.js` turns one Nabil alert body into a transaction, or `null` when the body isn't an alert. It marks eSewa loads into the owner's own wallets as `TRANSFER`. Their numbers are `OWN_WALLETS` in the gitignored `src/Env.js`. A new parser has the same shape: `parse(text)` returns `{date, account, counterparty, direction, amount, type, balance, remarks}` or `null`.
-- `src/EsewaParser.js` reads eSewa's payment emails ("Thank you for the payment"): merchant, date, transaction code and amount. It uses `amountFrom` from `NabilAlertParser.js`.
-  - eSewa sends no balance, so Balance is blank. The transaction code goes in Remarks.
-  - The emails are HTML only, and Apps Script turns them into the plain text Raw keeps. The parser collapses whitespace, so it doesn't depend on how the table cells are separated.
-  - eSewa's other emails, such as loads and money sent or received, stay `Not recognised` until the parser learns them.
+- Every parser has the same shape: `parse(text, receivedAt)` returns `{date, account, counterparty, direction, amount, type, balance, remarks}` or `null`. `receivedAt` is the email's own date, for formats that carry none. Each parser collapses whitespace first, so line breaks in the saved text don't matter.
+  - `type` is `TRANSFER` for a move between the owner's own accounts and `PAYMENT` for everything else, in or out. `Direction` says which way the money went.
+  - A counterparty comes from an ordered list of `[pattern, nameOf]` rules (`namedCounterparty` in `src/ParserText.js`). A row that matches no rule gets the first 60 characters of the bank's text.
+  - Loads into Khalti are `PAYMENT`: Khalti sends no receipts, so the load is the only record of that spending.
+- `src/Owner.js` decides what belongs to the owner, from `OWN_WALLETS`, `OWN_ACCOUNTS` and `OWN_NAME` in `src/Env.js`. `isIn(counterparty)` matches an own account number, the full name, or a name cut short at the end of the text (at least 8 characters, as banks truncate it). Only test the extracted counterparty, never the whole bank text: Nabil's text also carries the owner's own source account.
+- `src/ParserText.js` holds the shared helpers: `amountFrom`, `localDate`, `bankNameOf` (a few SWIFT codes, the rest shown as is), `asPayment`, `asTransfer` and `namedCounterparty`.
+- `src/NabilAlertParser.js` reads Nabil alerts. QR payments name the merchant. Own transfers are eSewa loads into `OWN_WALLETS`, transfers to `OWN_ACCOUNTS` or to the owner's name, and fixed deposit funding and closure.
+- `src/EsewaParser.js` reads four eSewa formats. eSewa sends no balance, so Balance is blank, and the transaction code goes in Remarks.
+  - Payment ("Thank you for the payment"): `OUT` to the merchant.
+  - Bank load ("Your fund load from bank"): `IN`, always `TRANSFER`, because only the owner's own bank account can be linked.
+  - Fund transfer ("You have transferred"): `OUT` to a wallet number or a name, `TRANSFER` when it is the owner's.
+  - Withdraw to bank ("Account Name : … Account Number :"): `OUT` to that account. It has no date, so it uses `receivedAt`.
+  - One-time codes, promotions and the partial refund notice stay `Not recognised`.
+- `src/NimbAlertParser.js` reads NIMB alerts, and NIBL ones from before the merger, which use the same format. A USD account shows as `NIMB USD`. Amounts can lack a leading zero (`USD .06`). The rules turn the bank's text into names such as `Cash withdrawal`, `ATM charge`, `IPS fee` (the 2-rupee debit on each incoming IPS transfer), `Card fee`, card merchants, dividend payers, `Remittance` and `Khalti wallet`.
 - `src/TransactionSheet.js` owns the year tabs (`2025`, `2026`, …), one `TransactionSheet` per tab. `appendToYearTabs` splits transactions by the year of their date, and a tab is created with headers on first use.
-  - `append` skips Email IDs already in the tab, then sorts the tab by date.
+  - `append` skips Email IDs already in the tab, then sorts the tab by date and formats it.
+  - `format()` sets the header, column widths, row banding, the date and money formats, and three conditional formatting rules: `TRANSFER` rows grey italic, `IN` amounts green, `OUT` amounts red. It replaces the tab's conditional formatting rules, so a rule added by hand is lost on the next run.
+  - `refresh(transactionOf)` backs `reparseYearTabs()`. Rows it leaves as they are go back through `plainText()`, so a remark that starts with `=` can't turn into a formula.
   - The column order lives in both `TRANSACTION_HEADERS` and `transactionRowOf`, so change them together.
   - The Email ID column is read by position, so new columns go to the right of it.
 - `src/SheetRows.js` holds `firstAppendRow`, which adds rows before an append that would pass the end of a tab (a new tab has 1,000), and `textsBelowHeader`.
@@ -74,9 +86,7 @@ Apps Script gotchas:
 
 Every run reads mail from the senders in `TRANSACTION_SENDERS` and copies each new email into the Raw emails tab. Each email goes to the parser for its sender's domain, and its transaction lands in that year's tab. The old `Transactions` tab is no longer written, and the year tabs are filled by running `firstTimeRun()`.
 
-Nabil has a parser, and eSewa has one for payments. The owner uses eSewa, Khalti, NIMB and Nabil. Parsers still to write, in this order:
-1. The rest of `esewa.com.np`: loads, money sent and received, and withdrawals to a bank. eSewa payment emails use Gregorian dates.
-2. `nimb.com.np`, plus `nibl.com.np`: NIBL merged into NIMB in 2023, so it is the same account
+Nabil, eSewa and NIMB (with NIBL) all have parsers. On 2026-11-29 the history import read 4,000 emails back to 2016: 3,961 are Parsed, and the 39 `Not recognised` are promotions, one-time codes, card notices and a partial refund notice with no refund amount. All three senders write Gregorian dates. The owner uses eSewa, Khalti, NIMB and Nabil, and Khalti has no parser on purpose.
 
 Left out of `TRANSACTION_SENDERS` on purpose:
 - Khalti, which sends payment codes, not receipts.
@@ -86,8 +96,6 @@ Left out of `TRANSACTION_SENDERS` on purpose:
 
 The Senders tab and `scanSenders()` were removed on 2026-11-19, because the senders are known. The tab can be deleted from the sheet.
 
-Write each parser against real texts from the Raw emails tab. Two things to settle on the way:
-- Whether a sender writes dates in Bikram Sambat. A parser's `date` must be the Gregorian one.
-- Mark both sides of a move between the owner's own accounts as `TRANSFER`, as Nabil does for loads into the owner's eSewa wallets, so the move isn't counted as spending twice.
+Change a parser against real texts from the Raw emails tab, then push and run `reparseYearTabs()` so existing rows pick up the change. The Raw tab can be read without downloading it, through the sheet's `gviz/tq?tqx=out:html` query URL.
 
 The first version was deleted on 2026-09-02. You can read it at commit `b431658`. It used the same nine columns in the same order.

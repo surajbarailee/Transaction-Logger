@@ -6,7 +6,7 @@ As of 2026-11-29.
 
 Transaction Logger shows where your money goes. It logs your bank and wallet transactions in a Google Sheet, which you can download as Excel. Every night it reads your Gmail, keeps the emails from the senders in `TRANSACTION_SENDERS`, and adds one row per transaction to that year's tab.
 
-Nabil alerts go all the way to the year tabs, including up to 10 years of history, and so do eSewa payment emails. eSewa's other emails and NIMB's are collected in the Raw emails tab, where they wait for their parsers.
+Nabil, eSewa and NIMB (including NIBL, before the merger) all go to the year tabs, including up to 10 years of history. Only emails that aren't transactions, such as promotions and one-time codes, stay behind in the Raw emails tab as Not recognised.
 
 ## Overview
 
@@ -40,6 +40,15 @@ parseRaw()   by hand, after a parser is added or learns a new format
 parser for the sender's domain  ──►  year tabs, and the new status back into Raw
 ```
 
+`reparseYearTabs()` refreshes rows that are already in the year tabs:
+
+```text
+reparseYearTabs()   by hand, after a parser changes how it labels transactions
+    │  each year-tab row, matched to its Raw email by Email ID
+    ▼
+parser for the sender's domain  ──►  the same row, overwritten in place, then sorted and formatted
+```
+
 All of this runs inside one Apps Script project bound to the Google Sheet. Trigger times are Kathmandu time.
 
 ## Runners
@@ -52,6 +61,7 @@ The editor's Run button can't pass arguments, so every runner takes none. The fi
 | `monthlyRun()` | Trigger, 1st of each month 03:00–04:00 | Last 31 days | Catches anything a longer outage made the daily runs miss |
 | `firstTimeRun()` | You, by hand | 10 years back, 30 days at a time | Imports your whole history, and the history of any sender you add later |
 | `parseRaw()` | You, by hand | Every Raw email that isn't Parsed | Applies a new or extended parser to saved emails that aren't Parsed yet, without reading Gmail |
+| `reparseYearTabs()` | You, by hand | Every year-tab row | Relabels existing rows after a parser change. It overwrites the nine columns of each row whose email still parses, and never adds or removes rows. |
 
 Every runner skips emails already in the Raw emails tab, so any of them can be repeated without creating duplicates.
 
@@ -109,17 +119,19 @@ Each year has its own tab, named `2024`, `2025` and so on. `TransactionSheet` cr
 
 | Column | Example | Notes |
 | --- | --- | --- |
-| Date | 2026-11-10 14:13 | When the bank says it happened, in Kathmandu time. It also picks the tab. |
-| Account | Nabil | Which bank or wallet |
-| To / From | SAMPLE STORE PVT LTD | The merchant or wallet. When the remarks aren't recognised, the first 60 characters of them. |
+| Date | 10 Nov 2026 14:13 | When the bank says it happened, in Kathmandu time. It also picks the tab. An eSewa bank withdrawal carries no time, so it uses the time its email arrived. |
+| Account | Nabil | `Nabil`, `eSewa`, `NIMB`, or `NIMB USD` for the dollar account, whose amounts are in USD |
+| To / From | SAMPLE STORE PVT LTD | The merchant, person, wallet or account, or a plain label such as `Cash withdrawal`, `ATM charge`, `IPS fee` or `Remittance`. When the text isn't recognised, its first 60 characters. |
 | Direction | OUT | `IN` or `OUT` |
 | Amount | 1,250.00 | Always positive. Direction says which way the money went. |
-| Type | PAYMENT | `TRANSFER` for loads into your own eSewa wallets, `OWN_WALLETS` in the gitignored `src/Env.js`. Everything else is `PAYMENT`. |
+| Type | PAYMENT | `TRANSFER` for money moving between your own accounts, so it isn't counted as spending: loads into your eSewa wallets, eSewa loads from your bank, transfers to your own account numbers or your own name, and fixed deposits. Everything else is `PAYMENT`, including loads into Khalti, because Khalti sends no receipts and the load is the only record of that spending. Your wallet and account numbers and your name are in the gitignored `src/Env.js`. |
 | Balance | 45,000.00 | The account balance after the transaction. Blank for eSewa, whose emails don't give it. |
 | Remarks | MPAY FPQR,000000000Ab1,SAMPLE STORE PVT LTD | The bank's raw text. For eSewa, the transaction code. |
 | Email ID | 18c2f… | The Gmail message ID, stored as text. A tab never takes the same Email ID twice, even within one run. |
 
 You can add your own columns, such as Category, but only to the right of Email ID. The code finds the Email ID column by its position. When a tab is sorted, your extra columns move with their rows.
+
+Every run that adds rows also formats the tab: a dark green header, alternating row shades, one-line rows, `IN` amounts in green, `OUT` amounts in red, and `TRANSFER` rows in grey italics. The run replaces the tab's conditional formatting rules, so a rule you add by hand doesn't last. Use a filter view instead.
 
 The old `Transactions` tab is no longer written. Once the year tabs hold everything, you can delete it.
 
@@ -161,11 +173,11 @@ The code runs as a Google Apps Script project bound to the Google Sheet, so ther
 
 To deploy and run it:
 
-1. Create `src/Env.js` with your eSewa wallet numbers: `const OWN_WALLETS = ['<wallet>', '<wallet>'];`. Git ignores it, which keeps the numbers out of the repo, and clasp pushes it with the rest of `src/`. Every run fails while it is missing.
+1. Create `src/Env.js` with `const OWN_WALLETS = ['<wallet>', '<wallet>'];`, `const OWN_ACCOUNTS = ['<account>', '<account>'];` and `const OWN_NAME = '<your name>';`. These mark transfers between your own accounts. Git ignores the file, which keeps the values out of the repo, and clasp pushes it with the rest of `src/`. Every run fails while it is missing.
 2. Run `npm run push` to upload `src/`. If `appsscript.json` changed, use `npx clasp push -f` instead, because a plain push waits for a confirmation.
 3. In the script editor (`npm run open`), run `installTriggers()` once and click Allow. The triggers can't ask for permissions themselves. It removes every old trigger, including `run` and the first version's `sync`, then creates the daily and monthly ones.
 4. Run `firstTimeRun()`. Repeat it until the log says "Finished".
-5. When a parser is added or learns a new format, push, then run `parseRaw()`. It skips rows already Parsed. To redo one, delete its year-tab row and set its Raw status to `Not recognised` first.
+5. When a parser is added or learns a new format, push, then run `parseRaw()`. It skips rows already Parsed. When a parser changes how it labels transactions, push, then run `reparseYearTabs()` to relabel the rows already in the year tabs.
 6. Check runs and their `Logger.log` output under Executions. `clasp run` and `clasp logs` need a linked Google Cloud project, and none is set up.
 
 ## Decisions
@@ -178,7 +190,11 @@ To deploy and run it:
 | Sheet columns | The nine in the year tabs, in that order | Done |
 | Sender list | `TRANSACTION_SENDERS` in `src/Code.js`. It replaced the ticks in the Senders tab, which `scanSenders()` filled. Both were removed, because the senders are known. | Done |
 | Raw emails | A Raw emails tab with a copy of every email from a listed sender, and its status | Done |
-| Parsing | One parser per sender domain, chosen in `parsersByDomain()`. Nabil has one. eSewa has one for payments; its other emails and NIMB are next. | In progress |
+| Parsing | One parser per sender domain, chosen in `parsersByDomain()`: Nabil, eSewa, and NIMB for both NIMB and NIBL | Done |
+| Own transfers | `TRANSFER` when the counterparty is one of your wallets or accounts, or your name. Only the extracted counterparty is checked, because Nabil's text also names your own source account. | Done |
+| Khalti loads | `PAYMENT`, because Khalti sends no receipts | Done |
+| Relabelling | `reparseYearTabs()` overwrites rows in place from their saved emails, instead of deleting and re-adding them | Done |
+| Look | Header, banding and colour rules applied by `format()` on every run that adds rows | Done |
 | Year tabs | One tab per year (`2024`, `2025`, …) instead of `Transactions`, filled by re-running the import | Done |
 | Run time | 01:00–02:00 (`DAILY_RUN_HOUR = 1`). Set it to `0` for about midnight. | Open |
 | Runs at once | Runs take turns through the script lock | Done |
