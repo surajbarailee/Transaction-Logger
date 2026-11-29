@@ -47,7 +47,7 @@ function firstTimeRun() {
   }
 }
 
-function parseRaw() {
+function reparseSavedEmails() {
   withScriptLock(() => {
     const spreadsheet = SpreadsheetApp.getActive();
     const raw = new RawEmailTab(spreadsheet);
