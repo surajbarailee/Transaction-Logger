@@ -4,9 +4,9 @@ As of 2026-11-29.
 
 ## Purpose
 
-Transaction Logger shows where your money goes. It logs your bank and wallet transactions in a Google Sheet, which you can download as Excel. Every night it reads your Gmail, keeps the emails from the senders in `TRANSACTION_SENDERS`, and adds one row per transaction to that year's tab.
+Transaction Logger shows where your money goes. It logs your bank and wallet transactions in a Google Sheet, which you can download as Excel. Every night it reads your Gmail, keeps the emails from the senders in `TRANSACTION_SENDERS`, and adds one row per transaction: money going out to the Spending tab, money coming in to the Income tab.
 
-Nabil, eSewa and NIMB (including NIBL, before the merger) all go to the year tabs, including up to 10 years of history. Only emails that aren't transactions, such as promotions and one-time codes, stay behind in the Raw emails tab as Not recognised.
+Nabil, eSewa and NIMB (including NIBL, before the merger) all go to these two tabs, including up to 10 years of history. Only emails that aren't transactions, such as promotions and one-time codes, stay behind in the Raw emails tab as Not recognised.
 
 ## Overview
 
@@ -28,23 +28,24 @@ skip already read  ◄── Email IDs ──  Raw emails tab
 parser for the sender's domain       parsersByDomain() in src/Code.js
     │  transactions                       │  every email, with its status
     ▼                                     ▼
-year tabs: 2024, 2025, …              Raw emails tab
+Spending (OUT), Income (IN)          Raw emails tab
 ```
 
 `parseRaw()` takes a shortcut through the same parsers:
 
 ```text
 parseRaw()   by hand, after a parser is added or learns a new format
-    │  Raw emails that aren't Parsed, with their saved text
+    │  every Raw email, with its saved text
     ▼
-parser for the sender's domain  ──►  year tabs, and the new status back into Raw
+parser for the sender's domain  ──►  Spending or Income, skipping rows already there,
+                                     and the new status back into Raw
 ```
 
-`reparseYearTabs()` refreshes rows that are already in the year tabs:
+`reparseTabs()` refreshes rows that are already in Spending and Income:
 
 ```text
-reparseYearTabs()   by hand, after a parser changes how it labels transactions
-    │  each year-tab row, matched to its Raw email by Email ID
+reparseTabs()   by hand, after a parser changes how it labels transactions
+    │  each row, matched to its Raw email by Email ID
     ▼
 parser for the sender's domain  ──►  the same row, overwritten in place, then sorted and formatted
 ```
@@ -60,10 +61,10 @@ The editor's Run button can't pass arguments, so every runner takes none. The fi
 | `dailyRun()` | Trigger, every day 01:00–02:00 | Last 7 days | Normal logging. Up to six missed nights in a row fix themselves. |
 | `monthlyRun()` | Trigger, 1st of each month 03:00–04:00 | Last 31 days | Catches anything a longer outage made the daily runs miss |
 | `firstTimeRun()` | You, by hand | 10 years back, 30 days at a time | Imports your whole history, and the history of any sender you add later |
-| `parseRaw()` | You, by hand | Every Raw email that isn't Parsed | Applies a new or extended parser to saved emails that aren't Parsed yet, without reading Gmail |
-| `reparseYearTabs()` | You, by hand | Every year-tab row | Relabels existing rows after a parser change. It overwrites the nine columns of each row whose email still parses, and never adds or removes rows. |
+| `parseRaw()` | You, by hand | Every Raw email | Applies a new or extended parser to the saved emails without reading Gmail, and adds any transaction the tabs are missing |
+| `reparseTabs()` | You, by hand | Every row in Spending and Income | Relabels existing rows after a parser change. It overwrites the seven columns of each row whose email still parses, and never adds or removes rows. |
 
-Every runner skips emails already in the Raw emails tab, so any of them can be repeated without creating duplicates.
+The runners that read Gmail skip emails already in the Raw emails tab, and a tab never takes the same Email ID twice, so any runner can be repeated without creating duplicates.
 
 Runs also take turns. Each one holds the script lock while it writes to the sheet, so the nightly trigger and a run you start by hand can't interleave. A run that waits more than 2 minutes for the lock fails, and the next one catches up.
 
@@ -108,36 +109,36 @@ To add a sender, add its address to the list, push, and run `firstTimeRun()` to 
 5. It drops duplicate message IDs and sorts the rest oldest first.
 6. `logTransactionsBetween` drops every message whose Email ID is already in the Raw emails tab.
 7. Each remaining email goes to the parser for its sender's domain, from `parsersByDomain()`. The parser reads the email's plain text and returns a transaction, or nothing. If it throws, or returns a date that isn't valid, that email alone is marked Not recognised and the reason is logged.
-8. The transactions are appended to the tab for their year, and that tab is sorted by date. A year's tab is created the first time it's needed.
+8. Money going out is appended to Spending and money coming in to Income, and each tab is sorted newest first. A tab is created the first time it's needed.
 9. Every email is appended to the Raw emails tab with its status. The run logs how many were parsed, not recognised, or have no parser yet.
 
 ## Tabs
 
-### Year tabs
+### Spending and Income
 
-Each year has its own tab, named `2024`, `2025` and so on. `TransactionSheet` creates a year's tab with these headers when the first transaction from that year arrives.
+Spending holds every transaction where money went out, and Income every one where money came in, across all years, newest first. `TransactionSheet` creates each tab with its headers the first time it's needed. Both tabs use the same seven columns. Only the names of the third and fourth differ.
 
-| Column | Example | Notes |
-| --- | --- | --- |
-| Date | 10 Nov 2026 14:13 | When the bank says it happened, in Kathmandu time. It also picks the tab. An eSewa bank withdrawal carries no time, so it uses the time its email arrived. |
-| Account | Nabil | `Nabil`, `eSewa`, `NIMB`, or `NIMB USD` for the dollar account, whose amounts are in USD |
-| To / From | SAMPLE STORE PVT LTD | The merchant, person, wallet or account, or a plain label such as `Cash withdrawal`, `ATM charge`, `IPS fee` or `Remittance`. When the text isn't recognised, its first 60 characters. |
-| Direction | OUT | `IN` or `OUT` |
-| Amount | 1,250.00 | Always positive. Direction says which way the money went. |
-| Type | PAYMENT | `TRANSFER` for money moving between your own accounts, so it isn't counted as spending: loads into your eSewa wallets, eSewa loads from your bank, transfers to your own account numbers or your own name, and fixed deposits. Everything else is `PAYMENT`, including loads into Khalti, because Khalti sends no receipts and the load is the only record of that spending. Your wallet and account numbers and your name are in the gitignored `src/Env.js`. |
-| Balance | 45,000.00 | The account balance after the transaction. Blank for eSewa, whose emails don't give it. |
-| Remarks | MPAY FPQR,000000000Ab1,SAMPLE STORE PVT LTD | The bank's raw text. For eSewa, the transaction code. |
-| Email ID | 18c2f… | The Gmail message ID, stored as text. A tab never takes the same Email ID twice, even within one run. |
+| Spending | Income | Example | Notes |
+| --- | --- | --- | --- |
+| Date | Date | 10 Nov 2026 14:13 | When the bank says it happened, in Kathmandu time. An eSewa bank withdrawal carries no time, so it uses the time its email arrived. |
+| Amount | Amount | 1,250.00 | Always positive. The tab says which way the money went. |
+| Source | Account | Nabil | `Nabil`, `eSewa`, `NIMB`, or `NIMB USD` for the dollar account, whose amounts are in USD |
+| Paid to | From | SAMPLE STORE PVT LTD | The merchant, person, wallet or account, or a plain label such as `Cash withdrawal`, `ATM charge`, `IPS fee` or `Remittance`. When the text isn't recognised, its first 60 characters. |
+| Type | Type | PAYMENT | `TRANSFER` for money moving between your own accounts, so it isn't counted as spending: loads into your eSewa wallets, eSewa loads from your bank, transfers to your own account numbers or your own name, and fixed deposits. Everything else is `PAYMENT`, including loads into Khalti, because Khalti sends no receipts and the load is the only record of that spending. Your wallet and account numbers and your name are in the gitignored `src/Env.js`. |
+| Remarks | Remarks | MPAY FPQR,000000000Ab1,SAMPLE STORE PVT LTD | The bank's raw text. For eSewa, the transaction code. |
+| Email ID | Email ID | 18c2f… | The Gmail message ID, stored as text. A tab never takes the same Email ID twice, even within one run. |
+
+A transfer between your own accounts shows in both tabs: a load from Nabil into your eSewa wallet is a `TRANSFER` row in Spending (Nabil) and in Income (eSewa). The account balance isn't kept. It is still in the saved email in Raw.
 
 You can add your own columns, such as Category, but only to the right of Email ID. The code finds the Email ID column by its position. When a tab is sorted, your extra columns move with their rows.
 
-Every run that adds rows also formats the tab: a dark green header, alternating row shades, one-line rows, `IN` amounts in green, `OUT` amounts in red, and `TRANSFER` rows in grey italics. The run replaces the tab's conditional formatting rules, so a rule you add by hand doesn't last. Use a filter view instead.
+Every run that adds rows also formats the tab: a dark green header, alternating row shades, one-line rows, and `TRANSFER` rows in grey italics. The run replaces the tab's conditional formatting rules, so a rule you add by hand doesn't last. Use a filter view instead, for example to see one year.
 
-The old `Transactions` tab is no longer written. Once the year tabs hold everything, you can delete it.
+The year tabs (`2024`, `2025`, …) and the older `Transactions` tab are no longer written. Once Spending and Income hold everything, you can delete them.
 
 ### Monthly spending
 
-The first tab. The script rebuilds it after every daily and monthly run, `parseRaw()`, `reparseYearTabs()` and a finished import, so don't edit it by hand.
+The first tab. The script rebuilds it from the Spending tab after every daily and monthly run, `parseRaw()`, `reparseTabs()` and a finished import, so don't edit it by hand.
 
 | Column | Example | Notes |
 | --- | --- | --- |
@@ -146,7 +147,7 @@ The first tab. The script rebuilds it after every daily and monthly run, `parseR
 | Total (NPR) | 48,000 | The three accounts added up. Darker red means a bigger month. |
 | NIMB (USD) | 25.00 | Spending on the dollar account, kept apart because it's in USD |
 
-Spending means every `OUT` row whose type is `PAYMENT`. Transfers between your own accounts are left out. Cash withdrawals, bank fees, Khalti loads, and money sent or lent to people count.
+Spending means every row in the Spending tab whose type is `PAYMENT`. Transfers between your own accounts are left out. Cash withdrawals, bank fees, Khalti loads, and money sent or lent to people count.
 
 ### Raw emails
 
@@ -163,7 +164,7 @@ A copy of every email from a listed sender, one row each.
 
 | Status | Meaning |
 | --- | --- |
-| Parsed | The transaction is in its year's tab |
+| Parsed | The transaction is in Spending or Income |
 | Not recognised | The sender has a parser, but it found no transaction. Usually a promotion or a one-time code, sometimes an alert format the parser hasn't learned yet, or a parser error, whose reason is in that run's log. |
 | No parser yet | No parser exists for this sender's domain. These rows are the to-do list for new parsers. |
 
@@ -190,7 +191,7 @@ To deploy and run it:
 2. Run `npm run push` to upload `src/`. If `appsscript.json` changed, use `npx clasp push -f` instead, because a plain push waits for a confirmation.
 3. In the script editor (`npm run open`), run `installTriggers()` once and click Allow. The triggers can't ask for permissions themselves. It removes every old trigger, including `run` and the first version's `sync`, then creates the daily and monthly ones.
 4. Run `firstTimeRun()`. Repeat it until the log says "Finished".
-5. When a parser is added or learns a new format, push, then run `parseRaw()`. It skips rows already Parsed. When a parser changes how it labels transactions, push, then run `reparseYearTabs()` to relabel the rows already in the year tabs.
+5. When a parser is added or learns a new format, push, then run `parseRaw()`. It skips transactions already in a tab. When a parser changes how it labels transactions, push, then run `reparseTabs()` to relabel the rows already in Spending and Income.
 6. Check runs and their `Logger.log` output under Executions. `clasp run` and `clasp logs` need a linked Google Cloud project, and none is set up.
 
 ## Decisions
@@ -200,23 +201,23 @@ To deploy and run it:
 | Missed or late nights | Daily run reads 7 days; skip Email IDs already read | Done |
 | Monthly runs | A 31-day run on the 1st of each month | Done |
 | History import | `firstTimeRun()` goes back 10 years in 30-day chunks and resumes after the time limit | Done |
-| Sheet columns | The nine in the year tabs, in that order | Done |
+| Sheet columns | Seven per tab: Date, Amount, Source or Account, Paid to or From, Type, Remarks, Email ID. Direction and Balance were dropped. | Done |
 | Sender list | `TRANSACTION_SENDERS` in `src/Code.js`. It replaced the ticks in the Senders tab, which `scanSenders()` filled. Both were removed, because the senders are known. | Done |
 | Raw emails | A Raw emails tab with a copy of every email from a listed sender, and its status | Done |
 | Parsing | One parser per sender domain, chosen in `parsersByDomain()`: Nabil, eSewa, and NIMB for both NIMB and NIBL | Done |
 | Own transfers | `TRANSFER` when the counterparty is one of your wallets or accounts, or your name. Only the extracted counterparty is checked, because Nabil's text also names your own source account. | Done |
 | Khalti loads | `PAYMENT`, because Khalti sends no receipts | Done |
-| Relabelling | `reparseYearTabs()` overwrites rows in place from their saved emails, instead of deleting and re-adding them | Done |
+| Relabelling | `reparseTabs()` overwrites rows in place from their saved emails, instead of deleting and re-adding them | Done |
 | Look | Header, banding and colour rules applied by `format()` on every run that adds rows | Done |
 | Monthly spending | A `Monthly spending` tab rebuilt by the script, instead of formulas that would need a new range every year. Loans count as spending. | Done |
-| Year tabs | One tab per year (`2024`, `2025`, …) instead of `Transactions`, filled by re-running the import | Done |
+| Tabs | Spending and Income, each covering every year, newest first. They replaced the year tabs (`2024`, `2025`, …), which mixed money in and out. A Spending and Income pair per year would double the tabs, and a separate income spreadsheet would add a second file to link up. Filled from the saved emails by one `parseRaw()`. | Done |
 | Run time | 01:00–02:00 (`DAILY_RUN_HOUR = 1`). Set it to `0` for about midnight. | Open |
 | Runs at once | Runs take turns through the script lock | Done |
 | Spam | Read. `in:anywhere` includes Spam and Trash, so a real alert that Gmail misfiled is still logged. So is a forged alert that landed in Spam. Adding `-in:spam` would trade the first for the second. | Open |
 
 ## History
 
-This is the second version. The first was a working Nabil-only logger, deleted on 2026-09-02 to start a cleaner rewrite. It used the same columns. Its files can still be read from git. For example, `git show 9ab6af9:src/NabilEmailExtractor.js` shows the alert format.
+This is the second version. The first was a working Nabil-only logger, deleted on 2026-09-02 to start a cleaner rewrite. It used the nine columns the year tabs later had. Its files can still be read from git. For example, `git show 9ab6af9:src/NabilEmailExtractor.js` shows the alert format.
 
 | Date | Commit | Change |
 | --- | --- | --- |
