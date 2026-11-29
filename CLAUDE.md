@@ -67,6 +67,10 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   - `refresh(transactionOf)` backs `reparseYearTabs()`. Rows it leaves as they are go back through `plainText()`, so a remark that starts with `=` can't turn into a formula.
   - The column order lives in both `TRANSACTION_HEADERS` and `transactionRowOf`, so change them together.
   - The Email ID column is read by position, so new columns go to the right of it.
+- `src/SpendingSummary.js` owns the `Monthly spending` tab, the first tab in the sheet. `writeSpendingSummary` rebuilds it from every year tab after the daily and monthly runs, `parseRaw()`, `reparseYearTabs()`, and a finished `firstTimeRun()`.
+  - Spending is every `OUT` row whose type is `PAYMENT`, so transfers between the owner's accounts are left out. Cash withdrawals, fees, Khalti loads, and money sent or lent to people count.
+  - One row per month, newest first, with a column per account in `SUMMARY_ACCOUNTS`, an NPR total, and `NIMB USD` in its own column, because dollars can't be added to rupees. An account missing from `SUMMARY_ACCOUNTS` is left out.
+  - `spendingRows(transactions)` is the pure part: rows of transactions in, summary rows out.
 - `src/SheetRows.js` holds `firstAppendRow`, which adds rows before an append that would pass the end of a tab (a new tab has 1,000), and `textsBelowHeader`.
 - `src/appsscript.json` sets the time zone to `Asia/Kathmandu`, and the trigger hour uses that zone. `atHour(1)` fires once a day at some point between 01:00 and 02:00.
 

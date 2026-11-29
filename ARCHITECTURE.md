@@ -135,6 +135,19 @@ Every run that adds rows also formats the tab: a dark green header, alternating 
 
 The old `Transactions` tab is no longer written. Once the year tabs hold everything, you can delete it.
 
+### Monthly spending
+
+The first tab. The script rebuilds it after every daily and monthly run, `parseRaw()`, `reparseYearTabs()` and a finished import, so don't edit it by hand.
+
+| Column | Example | Notes |
+| --- | --- | --- |
+| Month | Nov 2026 | Newest month first |
+| Nabil, eSewa, NIMB | 12,500 | That account's spending in the month, in NPR |
+| Total (NPR) | 48,000 | The three accounts added up. Darker red means a bigger month. |
+| NIMB (USD) | 25.00 | Spending on the dollar account, kept apart because it's in USD |
+
+Spending means every `OUT` row whose type is `PAYMENT`. Transfers between your own accounts are left out. Cash withdrawals, bank fees, Khalti loads, and money sent or lent to people count.
+
 ### Raw emails
 
 A copy of every email from a listed sender, one row each.
@@ -195,6 +208,7 @@ To deploy and run it:
 | Khalti loads | `PAYMENT`, because Khalti sends no receipts | Done |
 | Relabelling | `reparseYearTabs()` overwrites rows in place from their saved emails, instead of deleting and re-adding them | Done |
 | Look | Header, banding and colour rules applied by `format()` on every run that adds rows | Done |
+| Monthly spending | A `Monthly spending` tab rebuilt by the script, instead of formulas that would need a new range every year. Loans count as spending. | Done |
 | Year tabs | One tab per year (`2024`, `2025`, …) instead of `Transactions`, filled by re-running the import | Done |
 | Run time | 01:00–02:00 (`DAILY_RUN_HOUR = 1`). Set it to `0` for about midnight. | Open |
 | Runs at once | Runs take turns through the script lock | Done |
