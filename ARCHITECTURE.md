@@ -1,12 +1,12 @@
 # Transaction Logger — Architecture
 
-As of 2026-11-28.
+As of 2026-11-29.
 
 ## Purpose
 
 Transaction Logger shows where your money goes. It logs your bank and wallet transactions in a Google Sheet, which you can download as Excel. Every night it reads your Gmail, keeps the emails from the senders in `TRANSACTION_SENDERS`, and adds one row per transaction to that year's tab.
 
-Nabil alerts go all the way to the year tabs, including up to 10 years of history. eSewa and NIMB emails are collected in the Raw emails tab, where they wait for their parsers.
+Nabil alerts go all the way to the year tabs, including up to 10 years of history, and so do eSewa payment emails. eSewa's other emails and NIMB's are collected in the Raw emails tab, where they wait for their parsers.
 
 ## Overview
 
@@ -115,8 +115,8 @@ Each year has its own tab, named `2024`, `2025` and so on. `TransactionSheet` cr
 | Direction | OUT | `IN` or `OUT` |
 | Amount | 1,250.00 | Always positive. Direction says which way the money went. |
 | Type | PAYMENT | `TRANSFER` for loads into your own eSewa wallets, `OWN_WALLETS` in the gitignored `src/Env.js`. Everything else is `PAYMENT`. |
-| Balance | 45,000.00 | The account balance after the transaction |
-| Remarks | MPAY FPQR,000000000Ab1,SAMPLE STORE PVT LTD | The bank's raw text |
+| Balance | 45,000.00 | The account balance after the transaction. Blank for eSewa, whose emails don't give it. |
+| Remarks | MPAY FPQR,000000000Ab1,SAMPLE STORE PVT LTD | The bank's raw text. For eSewa, the transaction code. |
 | Email ID | 18c2f… | The Gmail message ID, stored as text. A tab never takes the same Email ID twice, even within one run. |
 
 You can add your own columns, such as Category, but only to the right of Email ID. The code finds the Email ID column by its position. When a tab is sorted, your extra columns move with their rows.
@@ -178,7 +178,7 @@ To deploy and run it:
 | Sheet columns | The nine in the year tabs, in that order | Done |
 | Sender list | `TRANSACTION_SENDERS` in `src/Code.js`. It replaced the ticks in the Senders tab, which `scanSenders()` filled. Both were removed, because the senders are known. | Done |
 | Raw emails | A Raw emails tab with a copy of every email from a listed sender, and its status | Done |
-| Parsing | One parser per sender domain, chosen in `parsersByDomain()`. Nabil has one; eSewa and NIMB are next. | In progress |
+| Parsing | One parser per sender domain, chosen in `parsersByDomain()`. Nabil has one. eSewa has one for payments; its other emails and NIMB are next. | In progress |
 | Year tabs | One tab per year (`2024`, `2025`, …) instead of `Transactions`, filled by re-running the import | Done |
 | Run time | 01:00–02:00 (`DAILY_RUN_HOUR = 1`). Set it to `0` for about midnight. | Open |
 | Runs at once | Runs take turns through the script lock | Done |

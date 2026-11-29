@@ -25,7 +25,7 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
 
 - `src/Code.js` holds the config constants and the entry points. The editor's Run button can't pass arguments, so every entry point takes none.
   - `TRANSACTION_SENDERS` lists the sender addresses every run reads. To add a sender, add a line, push, and run `firstTimeRun()` to pull in its history.
-  - `parsersByDomain()` maps a sender's email domain to its parser. Only `nabilbank.com` has one so far. Adding a parser means a new file plus one line here.
+  - `parsersByDomain()` maps a sender's email domain to its parser. `nabilbank.com` and `esewa.com.np` have one so far. Adding a parser means a new file plus one line here.
   - `logTransactionsBetween(start, end)` reads the mail in that range from `TRANSACTION_SENDERS`, and skips every email whose ID is already in the Raw emails tab. It parses the rest, appends their transactions to the year tabs, then copies each email into Raw with its status. Re-running any range is safe.
     - A parser that throws, or returns a `date` that isn't a valid Date, marks only that email `Not recognised` and logs why. The rest of the run carries on.
   - `withScriptLock(work)` makes runs take turns. `logTransactionsBetween` and `parseRaw` hold the script lock, so a trigger and a hand-run can't interleave. A run that waits longer than `LOCK_WAIT_MS` (2 minutes) fails, and the next one catches up.
@@ -47,6 +47,10 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   - Text keeps the first 49,000 characters of the plain body, because a cell holds 50,000. Parsers get exactly this text, on the first read and in `parseRaw()`.
   - The Email ID column is the record of what has been read.
 - `src/NabilAlertParser.js` turns one Nabil alert body into a transaction, or `null` when the body isn't an alert. It marks eSewa loads into the owner's own wallets as `TRANSFER`. Their numbers are `OWN_WALLETS` in the gitignored `src/Env.js`. A new parser has the same shape: `parse(text)` returns `{date, account, counterparty, direction, amount, type, balance, remarks}` or `null`.
+- `src/EsewaParser.js` reads eSewa's payment emails ("Thank you for the payment"): merchant, date, transaction code and amount. It uses `amountFrom` from `NabilAlertParser.js`.
+  - eSewa sends no balance, so Balance is blank. The transaction code goes in Remarks.
+  - The emails are HTML only, and Apps Script turns them into the plain text Raw keeps. The parser collapses whitespace, so it doesn't depend on how the table cells are separated.
+  - eSewa's other emails, such as loads and money sent or received, stay `Not recognised` until the parser learns them.
 - `src/TransactionSheet.js` owns the year tabs (`2025`, `2026`, …), one `TransactionSheet` per tab. `appendToYearTabs` splits transactions by the year of their date, and a tab is created with headers on first use.
   - `append` skips Email IDs already in the tab, then sorts the tab by date.
   - The column order lives in both `TRANSACTION_HEADERS` and `transactionRowOf`, so change them together.
@@ -66,12 +70,12 @@ Apps Script gotchas:
 - Source files contain no comments, including `ponytail:` notes. Names and small functions carry the meaning. Caveats go in chat.
 - Keep personal values, such as wallet and account numbers, out of the repo. Put them in the gitignored `src/Env.js`, which clasp still pushes. Docs and commit messages use made-up examples.
 
-## Status (2026-11-13)
+## Status (2026-11-29)
 
 Every run reads mail from the senders in `TRANSACTION_SENDERS` and copies each new email into the Raw emails tab. Each email goes to the parser for its sender's domain, and its transaction lands in that year's tab. The old `Transactions` tab is no longer written, and the year tabs are filled by running `firstTimeRun()`.
 
-Only Nabil has a parser. The owner uses eSewa, Khalti, NIMB and Nabil. Parsers still to write, in this order:
-1. `esewa.com.np`
+Nabil has a parser, and eSewa has one for payments. The owner uses eSewa, Khalti, NIMB and Nabil. Parsers still to write, in this order:
+1. The rest of `esewa.com.np`: loads, money sent and received, and withdrawals to a bank. eSewa payment emails use Gregorian dates.
 2. `nimb.com.np`, plus `nibl.com.np`: NIBL merged into NIMB in 2023, so it is the same account
 
 Left out of `TRANSACTION_SENDERS` on purpose:
