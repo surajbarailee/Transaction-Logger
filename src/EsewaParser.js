@@ -49,7 +49,7 @@ class EsewaParser {
 }
 
 function esewaTransaction(date, direction, amount, counterparty, remarks) {
-  return { date, account: 'eSewa', direction, amount: amountFrom(amount), balance: '', remarks, ...counterparty };
+  return { date, account: 'eSewa', direction, amount: amountFrom(amount), remarks, ...counterparty };
 }
 
 function esewaDateOf([day, month, year, hours, minutes, seconds, meridiem]) {

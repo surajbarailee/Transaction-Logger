@@ -23,14 +23,13 @@ class NabilAlertParser {
     if (!match) {
       return null;
     }
-    const [, day, time, kind, amount, balance, rawRemarks] = match;
+    const [, day, time, kind, amount, , rawRemarks] = match;
     const remarks = rawRemarks.replace(/[,\s]+$/, '');
     return {
       date: dateAt(day, time),
       account: 'Nabil',
       direction: kind === 'Credit' ? 'IN' : 'OUT',
       amount: amountFrom(amount),
-      balance: amountFrom(balance),
       remarks,
       ...this.counterpartyOf(remarks)
     };

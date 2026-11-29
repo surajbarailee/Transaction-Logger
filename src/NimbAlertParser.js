@@ -32,14 +32,13 @@ class NimbAlertParser {
     if (!match) {
       return null;
     }
-    const [, kind, currency, amount, day, month, year, hours, minutes, seconds, details, balance] = match;
+    const [, kind, currency, amount, day, month, year, hours, minutes, seconds, details] = match;
     const direction = kind === 'Credited' ? 'IN' : 'OUT';
     return {
       date: localDate(2000 + Number(year), month, Number(day), Number(hours), Number(minutes), Number(seconds)),
       account: currency === 'NPR' ? 'NIMB' : `NIMB ${currency}`,
       direction,
       amount: amountFrom(amount),
-      balance: amountFrom(balance),
       remarks: details,
       ...this.counterpartyOf(details, direction)
     };
