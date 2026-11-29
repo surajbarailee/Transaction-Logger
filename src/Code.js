@@ -17,7 +17,8 @@ const TRANSACTION_SENDERS = [
 
 function parsersByDomain() {
   return new Map([
-    ['nabilbank.com', new NabilAlertParser(OWN_WALLETS)]
+    ['nabilbank.com', new NabilAlertParser(OWN_WALLETS)],
+    ['esewa.com.np', new EsewaParser()]
   ]);
 }
 
