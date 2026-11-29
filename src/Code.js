@@ -51,35 +51,30 @@ function parseRaw() {
   withScriptLock(() => {
     const spreadsheet = SpreadsheetApp.getActive();
     const raw = new RawEmailTab(spreadsheet);
-    const waiting = raw.waitingEmails();
-    appendToYearTabs(spreadsheet, parseEmails(waiting));
-    raw.updateStatuses(waiting);
+    const emails = raw.emails();
+    appendToTabs(spreadsheet, parseEmails(emails));
+    raw.updateStatuses(emails);
     writeSpendingSummary(spreadsheet);
-    Logger.log(`Re-read ${waiting.length} waiting emails: ${statusCounts(waiting)}.`);
+    Logger.log(`Re-read ${emails.length} saved emails: ${statusCounts(emails)}.`);
   });
 }
 
-function reparseYearTabs() {
+function reparseTabs() {
   withScriptLock(() => {
     const spreadsheet = SpreadsheetApp.getActive();
     const emails = new RawEmailTab(spreadsheet).emailsById();
     const parsers = parsersByDomain();
-    yearTabsOf(spreadsheet).forEach(sheet => {
-      const year = sheet.getName();
-      const refreshed = new TransactionSheet(spreadsheet, year).refresh(emailId => {
+    TRANSACTION_TABS.forEach(tab => {
+      const refreshed = new TransactionSheet(spreadsheet, tab).refresh(emailId => {
         const email = emails.get(emailId);
         const parser = email && parsers.get(domainOf(email.sender));
         const transaction = parser ? transactionIn(email, parser) : null;
-        return transaction && String(transaction.date.getFullYear()) === year ? transaction : null;
+        return transaction && transaction.direction === tab.direction ? transaction : null;
       });
-      Logger.log(`${year}: refreshed ${refreshed} rows from their saved emails.`);
+      Logger.log(`${tab.name}: refreshed ${refreshed} rows from their saved emails.`);
     });
     writeSpendingSummary(spreadsheet);
   });
-}
-
-function yearTabsOf(spreadsheet) {
-  return spreadsheet.getSheets().filter(sheet => /^\d{4}$/.test(sheet.getName()));
 }
 
 function logLastDays(days) {
@@ -97,7 +92,7 @@ function logTransactionsBetween(start, end) {
       .messagesBetween(start, end)
       .filter(message => !known.has(message.getId()))
       .map(rawEmailOf);
-    appendToYearTabs(spreadsheet, parseEmails(emails));
+    appendToTabs(spreadsheet, parseEmails(emails));
     raw.append(emails);
     Logger.log(`${emails.length} new emails from ${start} to ${end}: ${statusCounts(emails)}.`);
   });

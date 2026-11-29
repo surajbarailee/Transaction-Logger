@@ -10,7 +10,7 @@ const SUMMARY_HIGH_SPENDING_COLOR = '#e67c73';
 
 function writeSpendingSummary(spreadsheet) {
   const sheet = spreadsheet.getSheetByName(SUMMARY_SHEET_NAME) || createSummarySheet(spreadsheet);
-  const rows = spendingRows(yearTabsOf(spreadsheet).flatMap(transactionsInTab));
+  const rows = spendingRows(new TransactionSheet(spreadsheet, SPENDING_TAB).transactions());
   sheet.clearContents();
   sheet.getRange(1, 1, 1, SUMMARY_HEADERS.length).setValues([SUMMARY_HEADERS]);
   if (rows.length > 0) {
@@ -22,7 +22,7 @@ function writeSpendingSummary(spreadsheet) {
 function spendingRows(transactions) {
   const months = new Map();
   transactions
-    .filter(transaction => transaction.direction === 'OUT' && transaction.type === 'PAYMENT' && transaction.date instanceof Date)
+    .filter(transaction => transaction.type === 'PAYMENT' && transaction.date instanceof Date)
     .forEach(transaction => {
       const key = transaction.date.getFullYear() * 12 + transaction.date.getMonth();
       const month = months.get(key) || new Map();
@@ -35,15 +35,6 @@ function spendingRows(transactions) {
     const total = amounts.reduce((sum, amount) => sum + amount, 0);
     return [new Date(Math.floor(key / 12), key % 12, 1), ...amounts, total, month.get(SUMMARY_USD_ACCOUNT) || 0];
   });
-}
-
-function transactionsInTab(sheet) {
-  const rowCount = Math.max(sheet.getLastRow() - 1, 0);
-  if (rowCount === 0) {
-    return [];
-  }
-  return sheet.getRange(2, 1, rowCount, TRANSACTION_HEADERS.indexOf('Type') + 1).getValues()
-    .map(([date, account, , direction, amount, type]) => ({ date, account, direction, amount: Number(amount) || 0, type }));
 }
 
 function createSummarySheet(spreadsheet) {

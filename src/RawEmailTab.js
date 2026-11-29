@@ -17,10 +17,6 @@ class RawEmailTab {
     return new Set(textsBelowHeader(this.sheet, RAW_EMAIL_ID_COLUMN));
   }
 
-  waitingEmails() {
-    return this.emails().filter(email => email.status !== PARSED);
-  }
-
   emailsById() {
     return new Map(this.emails().map(email => [email.emailId, email]));
   }
