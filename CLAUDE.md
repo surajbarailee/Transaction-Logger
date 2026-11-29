@@ -19,6 +19,7 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   1. Run `npm install` and `npx clasp login`.
   2. Turn on the Apps Script API at https://script.google.com/home/usersettings.
   3. Create the gitignored `.clasp.json`: `{ "scriptId": "<id>", "rootDir": "src" }`.
+  4. Create the gitignored `src/Env.js`: `const OWN_WALLETS = ['<wallet>', '<wallet>'];`. Copy the values from `Env.gs` in the script editor. A push without this file deletes it from Apps Script, and every run then fails.
 
 ## Architecture
 
@@ -45,7 +46,7 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   - Status is `Parsed`, `Not recognised` (the sender has a parser, but it found no transaction) or `No parser yet`. Rows that aren't Parsed are the to-do list for parsers.
   - Text keeps the first 49,000 characters of the plain body, because a cell holds 50,000. Parsers get exactly this text, on the first read and in `parseRaw()`.
   - The Email ID column is the record of what has been read.
-- `src/NabilAlertParser.js` turns one Nabil alert body into a transaction, or `null` when the body isn't an alert. `OWN_WALLETS` in `Code.js` marks eSewa loads into the owner's own wallets as `TRANSFER`. A new parser has the same shape: `parse(text)` returns `{date, account, counterparty, direction, amount, type, balance, remarks}` or `null`.
+- `src/NabilAlertParser.js` turns one Nabil alert body into a transaction, or `null` when the body isn't an alert. It marks eSewa loads into the owner's own wallets as `TRANSFER`. Their numbers are `OWN_WALLETS` in the gitignored `src/Env.js`. A new parser has the same shape: `parse(text)` returns `{date, account, counterparty, direction, amount, type, balance, remarks}` or `null`.
 - `src/TransactionSheet.js` owns the year tabs (`2025`, `2026`, …), one `TransactionSheet` per tab. `appendToYearTabs` splits transactions by the year of their date, and a tab is created with headers on first use.
   - `append` skips Email IDs already in the tab, then sorts the tab by date.
   - The column order lives in both `TRANSACTION_HEADERS` and `transactionRowOf`, so change them together.
@@ -63,6 +64,7 @@ Apps Script gotchas:
 ## Conventions
 
 - Source files contain no comments, including `ponytail:` notes. Names and small functions carry the meaning. Caveats go in chat.
+- Keep personal values, such as wallet and account numbers, out of the repo. Put them in the gitignored `src/Env.js`, which clasp still pushes. Docs and commit messages use made-up examples.
 
 ## Status (2026-11-13)
 

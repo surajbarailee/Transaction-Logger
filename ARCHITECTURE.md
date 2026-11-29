@@ -1,6 +1,6 @@
 # Transaction Logger — Architecture
 
-As of 2026-11-19.
+As of 2026-11-28.
 
 ## Purpose
 
@@ -114,7 +114,7 @@ Each year has its own tab, named `2024`, `2025` and so on. `TransactionSheet` cr
 | To / From | SAMPLE STORE PVT LTD | The merchant or wallet. When the remarks aren't recognised, the first 60 characters of them. |
 | Direction | OUT | `IN` or `OUT` |
 | Amount | 1,250.00 | Always positive. Direction says which way the money went. |
-| Type | PAYMENT | `TRANSFER` for loads into your own eSewa wallets (`OWN_WALLETS`). Everything else is `PAYMENT`. |
+| Type | PAYMENT | `TRANSFER` for loads into your own eSewa wallets, `OWN_WALLETS` in the gitignored `src/Env.js`. Everything else is `PAYMENT`. |
 | Balance | 45,000.00 | The account balance after the transaction |
 | Remarks | MPAY FPQR,000000000Ab1,SAMPLE STORE PVT LTD | The bank's raw text |
 | Email ID | 18c2f… | The Gmail message ID, stored as text. A tab never takes the same Email ID twice, even within one run. |
@@ -161,11 +161,12 @@ The code runs as a Google Apps Script project bound to the Google Sheet, so ther
 
 To deploy and run it:
 
-1. Run `npm run push` to upload `src/`. If `appsscript.json` changed, use `npx clasp push -f` instead, because a plain push waits for a confirmation.
-2. In the script editor (`npm run open`), run `installTriggers()` once and click Allow. The triggers can't ask for permissions themselves. It removes every old trigger, including `run` and the first version's `sync`, then creates the daily and monthly ones.
-3. Run `firstTimeRun()`. Repeat it until the log says "Finished".
-4. When a parser is added or learns a new format, push, then run `parseRaw()`. It skips rows already Parsed. To redo one, delete its year-tab row and set its Raw status to `Not recognised` first.
-5. Check runs and their `Logger.log` output under Executions. `clasp run` and `clasp logs` need a linked Google Cloud project, and none is set up.
+1. Create `src/Env.js` with your eSewa wallet numbers: `const OWN_WALLETS = ['<wallet>', '<wallet>'];`. Git ignores it, which keeps the numbers out of the repo, and clasp pushes it with the rest of `src/`. Every run fails while it is missing.
+2. Run `npm run push` to upload `src/`. If `appsscript.json` changed, use `npx clasp push -f` instead, because a plain push waits for a confirmation.
+3. In the script editor (`npm run open`), run `installTriggers()` once and click Allow. The triggers can't ask for permissions themselves. It removes every old trigger, including `run` and the first version's `sync`, then creates the daily and monthly ones.
+4. Run `firstTimeRun()`. Repeat it until the log says "Finished".
+5. When a parser is added or learns a new format, push, then run `parseRaw()`. It skips rows already Parsed. To redo one, delete its year-tab row and set its Raw status to `Not recognised` first.
+6. Check runs and their `Logger.log` output under Executions. `clasp run` and `clasp logs` need a linked Google Cloud project, and none is set up.
 
 ## Decisions
 
