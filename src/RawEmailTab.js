@@ -18,13 +18,20 @@ class RawEmailTab {
   }
 
   waitingEmails() {
+    return this.emails().filter(email => email.status !== PARSED);
+  }
+
+  emailsById() {
+    return new Map(this.emails().map(email => [email.emailId, email]));
+  }
+
+  emails() {
     if (this.dataRowCount() === 0) {
       return [];
     }
     return this.sheet.getRange(2, 1, this.dataRowCount(), RAW_HEADERS.length).getValues()
       .map(([date, sender, subject, status, emailId, text], index) =>
-        ({ row: index + 2, date, sender: String(sender), subject, status, emailId: String(emailId), text: String(text) }))
-      .filter(email => email.status !== PARSED);
+        ({ row: index + 2, date, sender: String(sender), subject, status, emailId: String(emailId), text: String(text) }));
   }
 
   append(emails) {

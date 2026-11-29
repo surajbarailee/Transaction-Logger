@@ -16,9 +16,13 @@ const TRANSACTION_SENDERS = [
 ];
 
 function parsersByDomain() {
+  const owner = new Owner(OWN_WALLETS, OWN_ACCOUNTS, OWN_NAME);
+  const nimb = new NimbAlertParser(owner);
   return new Map([
-    ['nabilbank.com', new NabilAlertParser(OWN_WALLETS)],
-    ['esewa.com.np', new EsewaParser()]
+    ['nabilbank.com', new NabilAlertParser(owner)],
+    ['esewa.com.np', new EsewaParser(owner)],
+    ['nimb.com.np', nimb],
+    ['nibl.com.np', nimb]
   ]);
 }
 
@@ -51,6 +55,28 @@ function parseRaw() {
     raw.updateStatuses(waiting);
     Logger.log(`Re-read ${waiting.length} waiting emails: ${statusCounts(waiting)}.`);
   });
+}
+
+function reparseYearTabs() {
+  withScriptLock(() => {
+    const spreadsheet = SpreadsheetApp.getActive();
+    const emails = new RawEmailTab(spreadsheet).emailsById();
+    const parsers = parsersByDomain();
+    yearTabsOf(spreadsheet).forEach(sheet => {
+      const year = sheet.getName();
+      const refreshed = new TransactionSheet(spreadsheet, year).refresh(emailId => {
+        const email = emails.get(emailId);
+        const parser = email && parsers.get(domainOf(email.sender));
+        const transaction = parser ? transactionIn(email, parser) : null;
+        return transaction && String(transaction.date.getFullYear()) === year ? transaction : null;
+      });
+      Logger.log(`${year}: refreshed ${refreshed} rows from their saved emails.`);
+    });
+  });
+}
+
+function yearTabsOf(spreadsheet) {
+  return spreadsheet.getSheets().filter(sheet => /^\d{4}$/.test(sheet.getName()));
 }
 
 function logLastDays(days) {
@@ -100,7 +126,7 @@ function parseEmails(emails) {
 
 function transactionIn(email, parser) {
   try {
-    const transaction = parser.parse(email.text);
+    const transaction = parser.parse(email.text, email.date);
     return transaction && isValidDate(transaction.date) ? transaction : null;
   } catch (error) {
     Logger.log(`Could not parse email ${email.emailId} from ${email.sender}: ${error}`);
