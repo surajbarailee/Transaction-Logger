@@ -14,7 +14,6 @@ const TRANSACTION_SENDERS = [
   'info@nimb.com.np',
   'info@nibl.com.np'
 ];
-const OWN_WALLETS = ['9800000001', '9800000002'];
 
 function parsersByDomain() {
   return new Map([
