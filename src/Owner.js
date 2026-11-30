@@ -3,8 +3,8 @@ const OWN_NAME_SHORTEST_PREFIX = 8;
 class Owner {
   constructor(wallets, accounts, name) {
     this.wallets = wallets;
-    this.accounts = accounts;
-    this.name = name.toUpperCase();
+    this.accounts = accounts.filter(account => account.trim() !== '');
+    this.name = name.trim().toUpperCase();
   }
 
   hasWallet(number) {
@@ -13,7 +13,7 @@ class Owner {
 
   isIn(counterparty) {
     const text = counterparty.toUpperCase().trim();
-    return this.accounts.some(account => text.includes(account)) || text.includes(this.name) || this.endsWithNamePrefix(text);
+    return this.accounts.some(account => text.includes(account)) || (this.name !== '' && text.includes(this.name)) || this.endsWithNamePrefix(text);
   }
 
   endsWithNamePrefix(text) {
