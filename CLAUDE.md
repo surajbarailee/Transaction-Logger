@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Transaction Logger
 
-A personal tool. The owner pays mostly through online banking and wallets and wants to see where the money goes. Every night it reads that day's Gmail, picks out the transaction alert emails, and records each transaction as a row in a Google Sheet.
+A personal tool for someone who pays mostly through online banking and wallets and wants to see where the money goes. Every night it reads that day's Gmail, picks out the transaction alert emails, and records each transaction as a row in a Google Sheet. It is open source under the MIT license: each user runs their own copy on their own Gmail and sheet, and "the owner" below means that user.
 
 It is a Google Apps Script project (V8) bound to that sheet. You edit it locally and upload it with clasp. There is no server and no build step.
 
@@ -15,11 +15,8 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
 - When `src/appsscript.json` has changed, clasp waits for a confirmation and `npm run push` looks stuck. Use `npx clasp push -f` instead.
 - `clasp run` and `npm run logs` need a linked GCP project. None is set up: `.clasp.json` has no `projectId`.
 - There is no build, lint, or test setup. Don't add tests. `@types/google-apps-script` and `jsconfig.json` exist only for editor autocomplete.
-- On a fresh clone:
-  1. Run `npm install` and `npx clasp login`.
-  2. Turn on the Apps Script API at https://script.google.com/home/usersettings.
-  3. Create the gitignored `.clasp.json`: `{ "scriptId": "<id>", "rootDir": "src" }`.
-  4. Create the gitignored `src/Env.js` with three constants: `OWN_WALLETS` (eSewa wallet numbers), `OWN_ACCOUNTS` (bank account numbers) and `OWN_NAME`. Copy it from `Env.gs` in the script editor. A push without this file deletes it from Apps Script, and every run then fails.
+- Setup on a fresh clone is in README.md. When the Apps Script project already exists, copy `src/Env.js` from `Env.gs` in the script editor instead of from `Env.example.js`. A push without `src/Env.js` deletes it from Apps Script, and every run then fails.
+- Don't use `clasp create --rootDir src`: clasp 2.5 then writes `.clasp.json` into `src/`, where `npm run push` can't find it.
 
 ## Architecture
 
@@ -51,7 +48,7 @@ It is a Google Apps Script project (V8) bound to that sheet. You edit it locally
   - `type` is `TRANSFER` for a move between the owner's own accounts and `PAYMENT` for everything else, in or out. `direction` says which way the money went and picks the tab: `OUT` goes to Spending, `IN` to Income.
   - A counterparty comes from an ordered list of `[pattern, nameOf]` rules (`namedCounterparty` in `src/ParserText.js`). A row that matches no rule gets the first 60 characters of the bank's text.
   - Loads into Khalti are `PAYMENT`: Khalti sends no receipts, so the load is the only record of that spending.
-- `src/Owner.js` decides what belongs to the owner, from `OWN_WALLETS`, `OWN_ACCOUNTS` and `OWN_NAME` in `src/Env.js`. `isIn(counterparty)` matches an own account number, the full name, or a name cut short at the end of the text (at least 8 characters, as banks truncate it). Only test the extracted counterparty, never the whole bank text: Nabil's text also carries the owner's own source account.
+- `src/Owner.js` decides what belongs to the owner, from `OWN_WALLETS`, `OWN_ACCOUNTS` and `OWN_NAME` in `src/Env.js`. Blank entries are ignored, because an empty string would match every counterparty. `isIn(counterparty)` matches an own account number, the full name, or a name cut short at the end of the text (at least 8 characters, as banks truncate it). Only test the extracted counterparty, never the whole bank text: Nabil's text also carries the owner's own source account.
 - `src/ParserText.js` holds the shared helpers: `amountFrom`, `localDate`, `bankNameOf` (a few SWIFT codes, the rest shown as is), `asPayment`, `asTransfer` and `namedCounterparty`.
 - `src/NabilAlertParser.js` reads Nabil alerts. QR payments name the merchant. Own transfers are eSewa loads into `OWN_WALLETS`, transfers to `OWN_ACCOUNTS` or to the owner's name, and fixed deposit funding and closure.
 - `src/EsewaParser.js` reads four eSewa formats. The transaction code goes in Remarks.
@@ -87,21 +84,16 @@ Apps Script gotchas:
 
 - Source files contain no comments, including `ponytail:` notes. Names and small functions carry the meaning. Caveats go in chat.
 - Keep personal values, such as wallet and account numbers, out of the repo. Put them in the gitignored `src/Env.js`, which clasp still pushes. Docs and commit messages use made-up examples.
+- `Env.example.js` at the repo root shows the shape of `src/Env.js` with made-up values. It stays outside `src/`, because clasp pushes every `.js` file there and a second definition of the same constants throws.
+- README.md (setup and use), ARCHITECTURE.md (design) and this file overlap. Update all three when behaviour changes.
 
-## Status (2026-11-29)
+## Status (2026-11-30)
 
-Every run reads mail from the senders in `TRANSACTION_SENDERS` and copies each new email into the Raw emails tab. Each email goes to the parser for its sender's domain, and its transaction lands in the Spending tab (money out) or the Income tab (money in). On 2026-11-29 these two tabs replaced the year tabs, which mixed both directions across nine columns. One `reparseSavedEmails()` fills them from the saved emails. The year tabs and the older `Transactions` tab are no longer written and can be deleted from the sheet.
-
-Nabil, eSewa and NIMB (with NIBL) all have parsers. On 2026-11-29 the history import read 4,000 emails back to 2016: 3,961 are Parsed, and the 39 `Not recognised` are promotions, one-time codes, card notices and a partial refund notice with no refund amount. All three senders write Gregorian dates. The owner uses eSewa, Khalti, NIMB and Nabil, and Khalti has no parser on purpose.
+Nabil, eSewa and NIMB (with NIBL) all have parsers, and all three write Gregorian dates. The emails they leave `Not recognised` are promotions, one-time codes, card notices and a partial refund notice with no refund amount.
 
 Left out of `TRANSACTION_SENDERS` on purpose:
 - Khalti, which sends payment codes, not receipts.
 - `sys-alert@nabilbank.com`, which sends fixed deposit receipts. The savings debit already arrives as a Nabil alert.
-- Standard Chartered, an old account.
 - Shops and subscriptions. The same purchase already shows up as a bank or wallet debit, so they would count it twice.
 
-The Senders tab and `scanSenders()` were removed on 2026-11-19, because the senders are known. The tab can be deleted from the sheet.
-
 Change a parser against real texts from the Raw emails tab, then push and run `reparseTabs()` so existing rows pick up the change. The Raw tab can be read without downloading it, through the sheet's `gviz/tq?tqx=out:html` query URL.
-
-The first version was deleted on 2026-09-02. You can read it at commit `9ab6af9`. It used the nine columns the year tabs later had.
