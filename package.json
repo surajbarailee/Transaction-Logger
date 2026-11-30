@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "description": "Logs transaction alert emails into a Google Sheet",
+  "license": "MIT",
+  "repository": "github:surajbarailee/Transaction-Logger",
   "scripts": {
     "push": "clasp push",
     "watch": "clasp push --watch",
