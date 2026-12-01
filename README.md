@@ -2,6 +2,10 @@
 
 Logs your bank and wallet transactions into a Google Sheet, so you can see where your money goes. Every night a Google Apps Script reads the transaction alert emails in your Gmail and adds one row per transaction: money going out to a Spending tab, money coming in to an Income tab. A Monthly spending tab adds it up.
 
+[![A 30-second demo: an alert email becomes a row in the Spending tab, and a transfer between your own accounts is greyed out](docs/demo.jpg)](docs/demo.mp4)
+
+The 30-second demo above uses made-up emails and amounts.
+
 It reads the alerts of three Nepali providers:
 
 | Account | What it reads |
